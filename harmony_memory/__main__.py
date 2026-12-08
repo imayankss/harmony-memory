@@ -3,6 +3,7 @@ import argparse
 import json
 import sys
 
+from .chat import ChatSession
 from .extract import extract_chat
 from .provider import MODELS, GeminiProvider, ProviderError
 from .store import Store
@@ -30,6 +31,35 @@ def replay(args):
             print(f"  - [{m['kind']}/{m['subject']}{extra}] {m['text']}")
 
 
+def chat(args):
+    session = ChatSession(Store(args.db), GeminiProvider(args.model), args.user)
+    print(f"Chat as {args.user}. Type /end (or Ctrl-D) to end the chat and save memories.")
+    while True:
+        try:
+            text = input("you> ").strip()
+        except EOFError:
+            print()
+            break
+        if text == "/end":
+            break
+        if not text:
+            continue
+        try:
+            reply = session.turn(text)
+        except ProviderError as e:
+            print(f"[error: {e}]")
+            continue
+        if args.show_memories:
+            used = "; ".join(m["text"] for m in session.last_memories) or "none"
+            print(f"  [memories used: {used} | retrieval {session.retrieval_ms[-1]:.2f} ms]", file=sys.stderr)
+        print(f"assistant> {reply}")
+    if session.messages:
+        report = session.end()
+        print(f"[chat ended: {report['status']}, {report['applied']} memory change(s) saved]")
+        for op, decision, reason in report["decisions"]:
+            print(f"  {decision:7} {str(op.get('op')):9} {op.get('text') or op.get('id')}  [{reason}]")
+
+
 def main():
     p = argparse.ArgumentParser(prog="harmony_memory")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -38,8 +68,13 @@ def main():
     r.add_argument("--db", default="memory.db")
     r.add_argument("--data", default="data/sample/conversations.jsonl")
     r.add_argument("-v", "--verbose", action="store_true", help="print every proposed op and the gate's decision")
+    c = sub.add_parser("chat", help="start a new chat with memory; ending it runs extraction")
+    c.add_argument("--user", required=True, help="the app's user ID")
+    c.add_argument("--model", choices=list(MODELS), default="gemini-3.5-flash-lite")
+    c.add_argument("--db", default="memory.db")
+    c.add_argument("--show-memories", action="store_true", help="print the memories used for each reply")
     args = p.parse_args()
-    replay(args)
+    {"replay": replay, "chat": chat}[args.cmd](args)
 
 
 if __name__ == "__main__":

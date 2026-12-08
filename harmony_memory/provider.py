@@ -35,12 +35,16 @@ class GeminiProvider:
         self.cache = Path(cache_dir) / "llm"
         self.usage_log = Path(cache_dir) / "usage.jsonl"
 
-    def generate(self, prompt, purpose="extract"):
-        key = hashlib.sha256(f"{self.model}\n{prompt}".encode()).hexdigest()
+    def generate(self, prompt, purpose="extract", json_out=True):
+        mode = "" if json_out else "text\n"
+        key = hashlib.sha256(f"{self.model}\n{mode}{prompt}".encode()).hexdigest()
         cached = self.cache / f"{key}.json"
         if cached.exists():
             return json.loads(cached.read_text())["text"]
-        body = {"contents": [{"role": "user", "parts": [{"text": prompt}]}], "generationConfig": MODELS[self.model]}
+        config = dict(MODELS[self.model])
+        if not json_out:
+            config.pop("responseMimeType", None)
+        body = {"contents": [{"role": "user", "parts": [{"text": prompt}]}], "generationConfig": config}
         out, retries, started = self._post(body)
         parts = out.get("candidates", [{}])[0].get("content", {}).get("parts", [])
         text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
@@ -85,6 +89,6 @@ class FakeProvider:
     def __init__(self, *replies):
         self.replies, self.prompts = list(replies), []
 
-    def generate(self, prompt, purpose="extract"):
+    def generate(self, prompt, purpose="extract", json_out=True):
         self.prompts.append(prompt)
         return self.replies.pop(0)

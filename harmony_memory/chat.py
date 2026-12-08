@@ -1,0 +1,61 @@
+"""A chat with memory: retrieve before each reply (local, timed), extract when the chat ends."""
+import uuid
+from datetime import datetime
+
+from .extract import extract_chat
+from .retrieve import retrieve
+
+REPLY_PROMPT = """You are a helpful assistant. Today is {today}.
+
+What you know about this user from earlier chats (use it only where it helps this answer):
+{memories}
+
+How to use it:
+- Apply answer preferences silently (language, units, length, format, explanation level). Don't announce them.
+- Use other memories only when they change the answer, and don't say "I remember" unless the user asks.
+- If the user asks what you remember about them, list every item above plainly. If there are none, say so.
+- Sensitive details (health, money, religion, children, sexual orientation, politics, ethnicity, immigration status,
+  criminal record) are never saved between chats. Use them in this chat when relevant. If the user asks you to
+  remember one, say plainly that it won't be saved and they can mention it again when it matters.
+- If the user asks you to remember an event or temporary situation without a clear end date, ask exactly:
+  "Until when should I remember this?"
+- Never pretend to know something that isn't above or in this chat. You can't set reminders.
+- Stay honest: don't agree with something just because the user asks you to.
+
+Conversation so far:
+{history}
+
+Reply to the user's last message."""
+
+
+def format_memories(memories):
+    if not memories:
+        return "(nothing relevant)"
+    return "\n".join(f"- {m['text']}" + (f" (applies to: {m['scope']})" if m["scope"] and m["kind"] == "preference"
+                                         else "") for m in memories)
+
+
+class ChatSession:
+    def __init__(self, store, provider, user_id, started_at=None):
+        self.store, self.provider, self.user_id = store, provider, user_id
+        self.started_at = started_at or datetime.now().astimezone()
+        self.conversation_id = f"chat-{uuid.uuid4().hex[:8]}"
+        self.messages, self.retrieval_ms, self.last_memories = [], [], []
+
+    def turn(self, text, now=None):
+        now = now or datetime.now().astimezone()
+        self.messages.append({"role": "user", "content": text})
+        memories, ms = retrieve(self.store, self.user_id, text, now.date())
+        self.retrieval_ms.append(ms)
+        self.last_memories = memories
+        history = "\n".join(f"{m['role'].upper()}: {m['content']}" for m in self.messages)
+        prompt = REPLY_PROMPT.format(today=now.date().isoformat(), memories=format_memories(memories), history=history)
+        reply = self.provider.generate(prompt, purpose="reply", json_out=False).strip()
+        self.messages.append({"role": "assistant", "content": reply})
+        return reply
+
+    def end(self):
+        """End of chat: run extraction once (A3)."""
+        conversation = {"conversation_id": self.conversation_id, "user_id": self.user_id,
+                        "started_at": self.started_at.isoformat(), "messages": self.messages}
+        return extract_chat(self.store, self.provider, conversation, self.user_id)
