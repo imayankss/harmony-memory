@@ -115,8 +115,6 @@ def test_replay_of_an_old_chat_does_not_restore_a_forgotten_fact():
 
 # --- 3. Respect corrections and scope ------------------------------------------------------------------------
 
-@pytest.mark.xfail(strict=True, reason="nothing checks for a self-correction: a model that quotes 'Jaipur' gets "
-                                       "it saved")
 def test_self_correction_saves_only_the_corrected_value():
     msg = "I moved to Jaipur, sorry, Jodhpur, last month"
     store = Store()
@@ -133,8 +131,6 @@ def test_self_correction_corrected_value_is_saved():
     assert [m["text"] for m in store.list("u1")] == ["Lives in Jodhpur"]
 
 
-@pytest.mark.xfail(strict=True, reason="nothing checks that a language request is lasting; a model that turns "
-                                       "'write this card in Spanish' into a preference gets it saved")
 def test_one_off_language_request_is_not_a_preference():
     msg = "Write this birthday card in Spanish for my colleague"
     store = Store()

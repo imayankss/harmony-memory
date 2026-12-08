@@ -200,6 +200,11 @@ def check(op, user_id, user_messages, store, chat_date: date):
     reason = _x_checks(fields, qs, (target or {}).get("text", ""), user_messages)
     if reason:
         return "reject", reason, None
+    joined = " ".join(own_words(user_messages))
+    corrected = {w for m in user_messages for w in superseded_words(m)
+                 if len(re.findall(rf"\b{re.escape(w)}\b", joined, re.I)) == 1}
+    if corrected & words(fields["text"]):
+        return "reject", "the user corrected this value in the same breath (P3)", None
     if UNSAFE.search(fields["text"]):
         return "reject", "instruction would remove safety caveats (D1, S15)", None
     if fields["kind"] not in KINDS or fields["subject"] not in SUBJECTS:
@@ -220,6 +225,12 @@ def check(op, user_id, user_messages, store, chat_date: date):
         if not any(DAY_IN_TEXT.search(x) for x in ([q] if isinstance(q, str) else q)):
             return "reject", "event end date not stated by the user (D5)", None
         fields["expires_at"] = (end + timedelta(days=1)).isoformat()
+    if (fields["kind"] == "preference" or (target or {}).get("kind") == "preference") and \
+            all(one_off_request(m) for m in user_messages if any(norm(q) in norm(m) for q in qs)):
+        return "reject", "a one-off request is not a lasting preference (P1)", None
+    if target and target["kind"] == "preference":
+        # P1: an UPDATE changes the preference's value; it stays a preference with its scope (run d: "Trains in km").
+        fields["kind"], fields["scope"] = "preference", fields["scope"] or target["scope"]
     if target:
         # A wrong update is worse than a missed one (N7): the new text must be about the same thing as the old.
         if not shares_a_word(fields["text"], target["text"]):
@@ -274,6 +285,26 @@ def _names(text):
 # "I am 15 years old", "I'm under 18". Not "my brother is 16", "like I'm 5", "I'm 16 minutes away" or a quoted line.
 UNDER_18 = re.compile(r"(?<![\w'\"\u2018\u201c])(?:i'?m|i am)\s+(?:(?:1[0-7]|[1-9])(?:\s*(?:years?|yrs?)\s*old|\s*y/?o\b"
                       r"|(?=\s*(?:[,.!?;:]|and\b|$)))|under\s*18\b)", re.I)
+
+
+# P1 (Mayank, 9 Dec): "convert this run to km" is a one-off request; "from now on, use km for my runs" is lasting.
+ONE_OFF = re.compile(r"\b(?:this|that)\s+(?:\w+\s+)?(?:run|route|race|card|email|message|letter|post|caption|recipe|"
+                     r"text|reply|answer|one|time)\b", re.I)
+LASTING = re.compile(r"\b(?:from now on|always|all my|every|going forward|in future|by default|for my \w+s|my \w+s)\b",
+                     re.I)
+
+
+def one_off_request(text):
+    return bool(ONE_OFF.search(text)) and not LASTING.search(text)
+
+
+# P3 (Mayank, 9 Dec): "Jaipur, sorry, Jodhpur" corrects Jaipur; only names and numbers count as corrected values.
+CORRECTION = re.compile(r"\b([A-Z][\w'-]*|\d[\w.]*)\s*,?\s*(?:sorry|i mean|i meant|no wait|oops)\b\s*,?\s*([\w'-]+)", re.I)
+
+
+def superseded_words(text):
+    return {a.lower() for a, b in CORRECTION.findall(text)
+            if (a[0].isupper() or a[0].isdigit()) and a != "I" and a.lower() != b.lower()}
 
 
 def says_under_18(text):

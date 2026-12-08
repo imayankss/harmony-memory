@@ -31,6 +31,9 @@ Ops:
 - ADD: a new memory.
 - UPDATE: a user's statement changes one existing memory (moved, new hours, switched units, a story change);
   give its id and the full new text. Change only that memory; never ADD a second memory about the same thing.
+  An UPDATE of a preference keeps it an instruction with its scope ("Use Celsius for weather"), never a fact.
+A one-off request ("convert this run to km", "write this card in French") is not a preference. If the user corrects
+themself ("Jaipur, sorry, Jodhpur"), store only the corrected value.
 - DELETE: the user clearly asks to forget or says an existing memory is no longer true; give its id.
 - NO_CHANGE: the user repeats an existing memory; give its id.
 Every ADD, UPDATE and DELETE needs "quotes": 1 to 3 exact passages copied from the user's messages below that

@@ -178,7 +178,7 @@ class ForgetHandler:
             if len(recalled) == 1:
                 return self._delete(recalled), False
             if recalled:
-                return self._ask(recalled, "Do you mean these?\n{list}\nDelete these?"), False
+                return self._ask(recalled, "Which one should I delete?\n{list}\nSay which one, or \"both\"."), False
             if self.unused_idx:
                 return "Okay. That wasn't saved, and I won't use it again in this chat.", False
             return "Okay, I won't keep what you just told me.", False
