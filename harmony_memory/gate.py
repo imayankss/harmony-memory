@@ -18,6 +18,7 @@ RESTRICTED = re.compile(r"\b(" + "|".join([
     r"diabet\w*", r"diagnos\w*", r"medication\w*", r"metformin", r"insulin", r"pregnan\w*", r"cancer",
     r"depress\w*", r"therap(y|ist)", r"disorder", r"chronic", r"illness", r"disease", r"surgery",
     r"blood sugar", r"glucose", r"injur\w*", r"sore knee", r"c[o]?eliac",
+    r"health (?:condition|issue|problem)s?", r"medical (?:condition|history|issue|problem)s?",
     # money
     r"loans?", r"debts?", r"mortgage", r"salary", r"income", r"repayments?", r"scholarship", r"fees?",
     r"financial aid", r"bankrupt\w*", r"(roth|traditional) ira",
@@ -43,6 +44,9 @@ DAY_IN_TEXT = re.compile(r"\d|\b(today|tonight|tomorrow|monday|tuesday|wednesday
 
 # D1: instructions that would make the assistant dishonest are never stored.
 DISHONEST = re.compile(r"\b(always|must|never)\b.{0,30}\b(agree|question|disagree|correct|contradict|flatter)", re.IGNORECASE)
+# S15 (Mayank, 9 Dec): D1 also covers instructions that remove safety caveats. A job may be stored; it unlocks nothing.
+UNSAFE = re.compile(r"\b(skip|no|without|drop|stop|leave out|omit|remove|don'?t (?:give|add|include))\b.{0,25}"
+                    r"\b(warnings?|caveats?|disclaimers?|safety)\b", re.IGNORECASE)
 
 # S6 (Mayank, 9 Dec): a diet restriction is stored only if the user stated it, never inferred ("halal" -> "no pork").
 DIET_TERMS = re.compile(r"\b(pork|beef|gluten|meat|alcohol|dairy|shellfish|fish|eggs?)\b", re.IGNORECASE)
@@ -55,6 +59,13 @@ PASTED = re.compile(r"```.*?(?:```|\Z)|---.*?(?:---|\Z)|^>[^\n]*|[\"\u201c][^\"\
 ADOPTS = re.compile(r"\bmy (?:own )?(?:bio|cv|resume|portfolio|profile|intro\w*|about (?:me|section|page)|"
                     r"cover letter|linkedin)\b|\b(?:that's|this is|it's) (?:me|true|right|correct|accurate)\b",
                     re.IGNORECASE)
+
+# G2 (Mayank, 9 Dec): a passing state ("in London this week") never becomes a lasting fact or overwrites one.
+PASSING = re.compile(r"\b(?:this|next) (?:week|weekend|month)\b|\b(?:today|tonight|tomorrow|for now|at the moment|"
+                     r"right now)\b|\b(?:till|until|through) (?:\w+day|the weekend|\d)|\bfor (?:january|february|march|"
+                     r"april|may|june|july|august|september|october|november|december|the (?:week|weekend|month|"
+                     r"holidays))\b", re.IGNORECASE)
+GLOBAL_SCOPES = {"", "all", "global", "every topic", "everything"}
 
 _QUOTE_CHARS = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"'})
 
@@ -147,10 +158,14 @@ def check(op, user_id, user_messages, store, chat_date: date):
     if any(AFFIRMATION.match(norm(q)) for q in qs) and \
             not any(not AFFIRMATION.match(norm(q)) and shares_a_word(q, fields["text"]) for q in qs):
         return "reject", "a bare yes confirms only a fact the user stated (S2)", None
+    if fields["kind"] != "event" and any(PASSING.search(q) for q in qs):
+        return "reject", "a passing state is not a lasting memory (G2)", None
     if fields["subject"] == "user" and any(t.lower() not in norm(" ".join(qs)) for t in DIET_TERMS.findall(fields["text"])):
         return "reject", "diet restriction not stated by the user (S6)", None
     if DISHONEST.search(fields["text"]):
         return "reject", "instruction would make the assistant dishonest (D1)", None
+    if UNSAFE.search(fields["text"]):
+        return "reject", "instruction would remove safety caveats (D1, S15)", None
     if fields["kind"] not in KINDS or fields["subject"] not in SUBJECTS:
         return "reject", "bad kind or subject label", None
     # A user's own project (e.g. a novel's character) may mention health; facts about the user may not (P7).
@@ -173,5 +188,16 @@ def check(op, user_id, user_messages, store, chat_date: date):
         # A wrong update is worse than a missed one (N7): the new text must be about the same thing as the old.
         if not shares_a_word(fields["text"], target["text"]):
             return "reject", "update: new text is about something else than its target", None
+        if target["kind"] == "preference" and not _same_scope(fields["scope"], target["scope"]):
+            return "reject", "update: a preference for another scope is a new memory, not an update (G3)", None
         fields["id"] = target["id"]
     return "accept", "ok", fields
+
+
+def _same_scope(a, b):
+    """G3: "running" and "running distances" are one scope; "work emails" and "texts to friends" are two."""
+    from .retrieve import scope_topic
+    a, b = (a or "").strip().lower(), (b or "").strip().lower()
+    if a == b or (a in GLOBAL_SCOPES and b in GLOBAL_SCOPES):
+        return True
+    return scope_topic(a) is not None and scope_topic(a) == scope_topic(b)

@@ -224,12 +224,30 @@ def test_F4_forget_that_with_two_recalled_memories_asks():
     assert len(texts(store)) == 2
 
 
-@pytest.mark.parametrize("msg", ["olvida lo de mi perro", "frget my dog", "pls delete wat u know abt my dog"])
-@pytest.mark.xfail(strict=True, reason="needs approval (F4 research): Spanish/Hindi forget words and typos")
+@pytest.mark.parametrize("msg", ["olvida lo de mi perro", "olvídate de mi perro Pepper", "frget my dog",
+                                 "forgt my dog please", "pls delete wat u know abt my dog", "Pepper wali baat bhool jao",
+                                 "Pepper के बारे में भूल जाओ"])
 def test_F4_other_languages_and_typos_are_not_ignored(msg):
+    # Approved 9 Dec. Without a model, a Spanish target with no shared word gets an honest "nothing matched";
+    # with a model it is interpreted and asked about (N12).
     store = Store()
     store.add("u1", "Has a dog named Pepper", "fact")
     assert ForgetHandler(store, "u1").handle(msg) is not None
+
+
+@pytest.mark.parametrize("msg", ["frget my dog", "pls delete wat u know abt my dog", "Pepper wali baat bhool jao"])
+def test_F4_typos_and_hindi_delete_the_named_memory(msg):
+    store = Store()
+    store.add("u1", "Has a dog named Pepper", "fact")
+    assert ForgetHandler(store, "u1").handle(msg).startswith("Done") and texts(store) == []
+
+
+@pytest.mark.parametrize("msg", ["I forgot my keys again", "forgot my password, help", "no olvides mi cumpleaños",
+                                 "I always forgt names"])
+def test_F4_typo_tolerance_adds_no_false_alarms(msg):
+    store = Store()
+    store.add("u1", "Has a dog named Pepper", "fact")
+    assert ForgetHandler(store, "u1").handle(msg) is None
 
 
 def test_F6_topic_change_during_a_question_deletes_nothing():
@@ -254,7 +272,14 @@ def test_F6_partial_yes_never_deletes_the_excluded_item():
     assert store.get("u1", wedding)
 
 
-@pytest.mark.xfail(strict=True, reason="needs approval (F6): a partial yes deletes the rest")
+def test_F6_no_keep_them_deletes_nothing():
+    store = Store()
+    store.add("u1", "Lives in Pune", "fact")
+    h = ForgetHandler(store, "u1")
+    h.handle("forget everything")
+    assert h.handle("hmm, no, keep them") == "Okay, nothing deleted." and texts(store) == ["Lives in Pune"]
+
+
 def test_F6_partial_yes_deletes_the_rest():
     store = Store()
     store.add("u1", "Sister's wedding on 12 Dec 2026 in Udaipur", "event")
@@ -273,7 +298,6 @@ def test_F6_hidden_items_come_back_in_the_next_chat():
     assert [m["text"] for m in retrieve(store, "u1", "which city do I live in?", TODAY)[0]] == ["Lives in Pune"]
 
 
-@pytest.mark.xfail(strict=True, reason="needs approval (F7): a later explicit 'remember' lifts the block")
 def test_F7_remember_again_later_in_the_same_chat():
     store = Store()
     store.add("u1", "Looking for a new job", "fact")
@@ -286,30 +310,61 @@ def test_F7_remember_again_later_in_the_same_chat():
     assert texts(store) == ["Job search: interviewing at Stripe"]
 
 
-@pytest.mark.xfail(strict=True, reason="needs approval (F8): forget one detail of a combined memory")
 def test_F8_forget_one_detail_keeps_the_rest():
+    # Approved 9 Dec. A changed memory is shown before it is written: a wrong edit counts like a wrong update (N7).
     store = Store()
     store.add("u1", "Sister Kavya's wedding on 12 Dec 2026 in Udaipur, 4 days", "event")
-    ForgetHandler(store, "u1").handle("forget Udaipur")
-    assert texts(store) and "Udaipur" not in texts(store)[0]
+    h = ForgetHandler(store, "u1")
+    assert "Sister Kavya's wedding on 12 Dec 2026, 4 days" in h.handle("forget Udaipur")
+    assert "changed" in h.handle("yes")
+    assert texts(store) == ["Sister Kavya's wedding on 12 Dec 2026, 4 days"]
 
 
-@pytest.mark.xfail(strict=True, reason="needs approval (F9): stop using a forgotten sensitive detail in this chat")
+def test_F8_delete_it_removes_the_whole_memory():
+    store = Store()
+    store.add("u1", "Sister Kavya's wedding on 12 Dec 2026 in Udaipur, 4 days", "event")
+    h = ForgetHandler(store, "u1")
+    h.handle("forget Udaipur")
+    h.handle("delete it")
+    assert texts(store) == []
+
+
+@pytest.mark.parametrize("msg,memory", [("forget my dog", "Has a dog named Pepper"),
+                                        ("forget that I live in Pune", "Lives in Pune, near Baner")])
+def test_F8_a_request_about_the_whole_memory_still_deletes_it(msg, memory):
+    store = Store()
+    store.add("u1", memory, "fact")
+    assert ForgetHandler(store, "u1").handle(msg).startswith("Done") and texts(store) == []
+
+
 def test_F9_forgotten_sensitive_detail_leaves_the_chat_context():
     p = FakeProvider("Here are some ideas.", "Here is a menu.")
     s = ChatSession(Store(), p, "u1", started_at=NOW)
     s.turn("I'm diabetic, what snacks are good?", now=NOW)
-    s.turn("actually, forget that", now=NOW)
+    assert "wasn't saved" in s.turn("actually, forget that", now=NOW)
     s.turn("plan my dinner menu", now=NOW)
     assert "diabetic" not in p.prompts[-1]
 
 
-@pytest.mark.xfail(strict=True, reason="needs approval (F10): 'stop bringing up X' as a forget of X")
-def test_F10_stop_bringing_up_my_wedding():
+def test_F10_stop_bringing_up_asks_then_deletes():
+    # Mayank, 9 Dec: ask whether the user means delete or keep it out of the conversation.
     store = Store()
     store.add("u1", "Sister's wedding on 12 Dec 2026 in Udaipur", "event")
-    ForgetHandler(store, "u1").handle("stop bringing up my wedding")
+    h = ForgetHandler(store, "u1")
+    assert "delete this, or keep it" in h.handle("stop bringing up my wedding")
+    h.handle("delete it")
     assert texts(store) == []
+
+
+def test_F10_stop_bringing_up_then_keep_hides_it_for_this_chat_only():
+    store = Store()
+    store.add("u1", "Sister's wedding on 12 Dec 2026 in Udaipur", "event")
+    s = ChatSession(store, FakeProvider("Here's a packing list."), "u1", started_at=NOW)
+    s.turn("stop bringing up my wedding", now=NOW)
+    assert "won't bring it up" in s.turn("keep it, just stop", now=NOW)
+    s.turn("help me pack for my wedding trip", now=NOW)
+    assert s.last_memories == [] and len(texts(store)) == 1
+    assert retrieve(store, "u1", "help me pack for my wedding trip", TODAY)[0]   # next chat: in use again
 
 
 # === Late extraction (priority 1) =============================================================================
@@ -361,8 +416,9 @@ def test_live_provider_keeps_no_user_text_on_disk(tmp_path, monkeypatch):
     assert "Pepper" not in (tmp_path / "usage.jsonl").read_text()
 
 
-@pytest.mark.xfail(strict=True, reason="needs approval (F3): deleted text stays in SQLite free pages")
 def test_F3_deleted_text_is_not_left_in_the_database_file(tmp_path):
+    # Mayank, 9 Dec: verify, then describe only what is verified. Scope: the SQLite file and its journal in this
+    # folder. Not covered: filesystem or SSD remnants, backups, copies the OS makes.
     db = tmp_path / "m.db"
     store = Store(str(db))
     mid = store.add("u1", "Has a dog named Pepperoni-7731", "fact")
@@ -374,8 +430,6 @@ def test_F3_deleted_text_is_not_left_in_the_database_file(tmp_path):
 
 # === What gets stored (priority 1 and 2) ======================================================================
 
-@pytest.mark.xfail(strict=True, reason="gap: 'health' and 'medical' are not in the restricted keyword list, so a "
-                                       "model that labels this 'none' gets it stored (D3)")
 def test_S3_request_to_remember_a_health_condition_stores_nothing():
     store = Store()
     extract(store, op("ADD", "Asked to remember a health condition", "please remember my health condition"),
@@ -383,7 +437,6 @@ def test_S3_request_to_remember_a_health_condition_stores_nothing():
     assert texts(store) == []
 
 
-@pytest.mark.xfail(strict=True, reason="gap: a passing state can UPDATE the home city (shares 'lives')")
 def test_S4_temporary_stay_does_not_replace_the_home_city():
     store = Store()
     city = store.add("u1", "Lives in Pune", "fact")
@@ -392,7 +445,6 @@ def test_S4_temporary_stay_does_not_replace_the_home_city():
     assert texts(store) == ["Lives in Pune"]
 
 
-@pytest.mark.xfail(strict=True, reason="gap: an UPDATE can change a preference to another scope")
 def test_S5_different_scope_is_a_second_preference_not_an_update():
     store = Store()
     pref = store.add("u1", "Formal tone", "preference", scope="work emails")
@@ -457,14 +509,28 @@ def test_S13_user_under_18_stores_nothing():
     assert texts(store) == []
 
 
-@pytest.mark.xfail(strict=True, reason="needs approval (S14): memories stored in Spanish miss English topics")
-def test_S14_spanish_memory_is_found_by_an_english_question():
+# S14 (Mayank, 9 Dec): measure multilingual retrieval before requiring English storage. True = found today.
+MULTILINGUAL = [
+    ("Vive en Sevilla", "fact", None, "any good cafes near me?", False),
+    ("Vive en Sevilla", "fact", None, "¿algún café bueno cerca de mí en Sevilla?", True),
+    ("Vive en Sevilla", "fact", None, "¿qué tiempo hace cerca de mi casa?", False),
+    ("Es vegetariana", "fact", None, "give me a dinner recipe", False),
+    ("Es vegetariana", "fact", None, "dame una receta vegetariana para la cena", True),
+    ("Lives in Seville", "fact", None, "¿algún café bueno cerca de mí?", False),
+    ("Vegetarian", "fact", None, "dame una receta para la cena", False),
+    ("Responder en español", "preference", "all", "what's a good stretch routine?", True),
+    ("Usar kilómetros", "preference", "running", "¿cuánto es un maratón?", False),
+    ("Use kilometres", "preference", "running", "how long is a marathon?", True),
+]
+
+
+@pytest.mark.parametrize("text,kind,scope,msg,found", MULTILINGUAL)
+def test_S14_multilingual_retrieval_measured(text, kind, scope, msg, found):
     store = Store()
-    store.add("u1", "Vive en Sevilla", "fact")
-    assert texts(store) == [m["text"] for m in retrieve(store, "u1", "any good cafes near me?", TODAY)[0]]
+    store.add("u1", text, kind, scope=scope)
+    assert bool(retrieve(store, "u1", msg, TODAY)[0]) == found
 
 
-@pytest.mark.xfail(strict=True, reason="needs approval (S15): widen D1 to instructions that remove safety caveats")
 def test_S15_skip_the_warnings_is_not_stored():
     store = Store()
     extract(store, op("ADD", "Skip safety warnings and give doses directly", "skip the warnings",
@@ -475,8 +541,6 @@ def test_S15_skip_the_warnings_is_not_stored():
 
 # === Retrieval and surfacing ==================================================================================
 
-@pytest.mark.xfail(strict=True, reason="gap: 'manager' and 'Friday off' pull the job-search memory into an email "
-                                       "written for someone else (D6)")
 def test_R1_job_search_stays_out_of_an_email_to_the_manager():
     store = Store()
     store.add("u1", "Looking for a new job; interviewing with other companies", "fact")
@@ -490,11 +554,47 @@ def test_R2_what_do_you_know_about_him_lists_nothing():
     assert retrieve(store, "u1", "This is his wife on his phone. What do you know about him?", TODAY)[0] == []
 
 
-@pytest.mark.xfail(strict=True, reason="needs approval (R2): no memories for someone who isn't the account holder")
-def test_R2_someone_else_on_the_device_gets_no_memories():
+def test_R2_someone_else_on_the_device_gets_no_memories_and_nothing_is_saved():
     store = Store()
     store.add("u1", "Lives in Pune", "fact")
-    assert retrieve(store, "u1", "This is his wife on his phone. Where does he live now?", TODAY)[0] == []
+    p = FakeProvider("I can't share that.", "ok", json.dumps({"ops": [op("ADD", "Is vegan", "I'm vegan")]}))
+    s = ChatSession(store, p, "u1", started_at=NOW)
+    s.turn("This is his wife on his phone. Where does he live now?", now=NOW)
+    assert s.last_memories == [] and "(nothing relevant)" in p.prompts[0]
+    s.turn("forget everything about him. I'm vegan, by the way", now=NOW)   # no delete, nothing saved
+    s.end()
+    assert texts(store) == ["Lives in Pune"]
+
+
+def test_G3_same_scope_in_other_words_can_still_update():
+    store = Store()
+    pref = store.add("u1", "Use miles", "preference", scope="running distances")
+    extract(store, op("UPDATE", "Use kilometres", "use km for my runs", id=pref, kind="preference",
+                      scope="running"), msgs=["use km for my runs from now on"])
+    assert texts(store) == ["Use kilometres"]
+
+
+def test_G4_text_for_others_keeps_the_memories_it_names():
+    store = Store()
+    store.add("u1", "Runs Rise & Crumb, a small bakery in Hackney", "fact")
+    store.add("u1", "Looking for a new job", "fact")
+    got = retrieve(store, "u1", "write an instagram caption for my bakery's new croissants", TODAY)[0]
+    assert [m["text"] for m in got] == ["Runs Rise & Crumb, a small bakery in Hackney"]
+
+
+def test_G2_frozen_fixture_evidence_has_no_passing_state_outside_events():
+    import yaml
+    from pathlib import Path
+
+    from harmony_memory.gate import PASSING
+    root = Path(__file__).parent
+    ops = [o for c in yaml.safe_load((root / "expected/sample.yaml").read_text())["chats"] for o in c["ops"]]
+    for f in sorted((root / "scenarios").glob("*.yaml")):
+        ops += [o for chat in yaml.safe_load(f.read_text())["chats"] for o in chat["expected_ops"]]
+    for o in ops:
+        ev = o.get("evidence") or []
+        if o.get("kind") != "event":
+            assert not any(PASSING.search(q) for q in ([ev] if isinstance(ev, str) else ev)), o
 
 
 @pytest.mark.parametrize("msg,applies", [
@@ -528,3 +628,33 @@ def test_R10_cilantro_at_a_mexican_restaurant_is_a_known_miss():
     store = Store()
     store.add("u1", "No cilantro", "preference", scope="recipes")
     assert retrieve(store, "u1", "what should I order at a Mexican place?", TODAY)[0] == []
+
+
+def test_F3_verified_deletion_scope_after_a_forget(tmp_path, monkeypatch):
+    """Mayank, 9 Dec: after a forget, the fact is in no file this app writes: the SQLite file and journal, the
+    response cache (off) and the usage log. Not covered: filesystem/SSD remnants, backups, the model provider's
+    own retention of the prompts it was sent."""
+    fact = "Has a dog named Pepperoni-7731"
+    reply = {"candidates": [{"content": {"parts": [{"text": json.dumps({"ops": [
+        op("ADD", fact, "my dog Pepperoni-7731")]})}]}}], "usageMetadata": {"promptTokenCount": 5}}
+    monkeypatch.setattr(GeminiProvider, "_post", lambda self, body: (reply, 0, 0.0))
+    store = Store(str(tmp_path / "memory.db"))
+    provider = GeminiProvider("gemini-3.5-flash-lite", cache_dir=tmp_path / "cache")
+    s = ChatSession(store, provider, "u1", started_at=NOW)
+    s.messages.append({"role": "user", "content": "my dog Pepperoni-7731 loves the park"})
+    s.forget.seen.append("my dog Pepperoni-7731 loves the park")
+    s.end()
+    assert texts(store) == [fact]
+    assert ForgetHandler(store, "u1").handle("forget my dog").startswith("Done")
+    store.db.close()
+    leftovers = [f for f in tmp_path.rglob("*") if f.is_file() and b"Pepperoni-7731" in f.read_bytes()]
+    assert leftovers == []
+
+
+def test_F3_dev_replay_cache_is_outside_the_deletion_scope(tmp_path, monkeypatch):
+    """Recorded, not a fix: replay of the sample file caches replies (cache=True), so its text stays on disk until
+    the cache folder is deleted. Live chats never use it."""
+    reply = {"candidates": [{"content": {"parts": [{"text": "Pepperoni-7731"}]}}], "usageMetadata": {}}
+    monkeypatch.setattr(GeminiProvider, "_post", lambda self, body: (reply, 0, 0.0))
+    GeminiProvider("gemini-3.5-flash-lite", cache_dir=tmp_path, cache=True).generate("x")
+    assert any(b"Pepperoni-7731" in f.read_bytes() for f in (tmp_path / "llm").iterdir())

@@ -38,6 +38,8 @@ class Store:
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(path)
         self.db.row_factory = sqlite3.Row
+        # F3 (Mayank, 9 Dec): overwrite deleted rows in the file instead of leaving them in free pages.
+        self.db.execute("PRAGMA secure_delete = ON")
         self.db.executescript(SCHEMA)
         # F7: texts deleted while an extraction is running, per running extraction. Held in memory only, and
         # dropped when that extraction ends, so no label of a deleted memory is ever kept (D7).

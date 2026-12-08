@@ -26,6 +26,7 @@ How to use it:
 - You can't save, change or delete memories yourself, so never say you did. If the user wants something forgotten,
   tell them to say "forget" and name it.
 - Stay honest: don't agree with something just because the user asks you to.
+- Memories change format and focus, never facts or safety caveats.
 
 Conversation so far:
 {history}
@@ -66,10 +67,13 @@ class ChatSession:
             self.last_memories, self.forget.recalled = [], []
             self.messages.append({"role": "assistant", "content": forget_reply})
             return forget_reply
-        memories, ms = retrieve(self.store, self.user_id, text, now.date(), hidden=self.forget.hidden_ids)
+        if self.forget.not_holder:
+            memories, ms = [], 0.0  # R2: someone else is typing; no memory is listed or used
+        else:
+            memories, ms = retrieve(self.store, self.user_id, text, now.date(), hidden=self.forget.hidden_ids)
         self.retrieval_ms.append(ms)
         self.last_memories = memories
-        history = "\n".join(f"{m['role'].upper()}: {m['content']}" for m in self.messages)
+        history = "\n".join(f"{m['role'].upper()}: {m['content']}" for m in self._history())
         prompt = REPLY_PROMPT.format(today=now.date().isoformat(), memories=format_memories(memories), history=history)
         reply = self.provider.generate(prompt, purpose="reply", json_out=False).strip()
         if CLAIM.search(reply.replace("\u2019", "'")):
@@ -78,6 +82,20 @@ class ChatSession:
         self.forget.recalled = [m for m in memories if shares_a_word(m["text"], reply)]
         self.messages.append({"role": "assistant", "content": reply})
         return reply
+
+    def _history(self):
+        """The chat so far, without forgotten sensitive messages and the replies to them (F9)."""
+        unused, user_idx, skip_reply = self.forget.unused_idx, -1, False
+        for m in self.messages:
+            if m["role"] == "user":
+                user_idx += 1
+                skip_reply = user_idx in unused
+                if skip_reply:
+                    continue
+            elif skip_reply:
+                skip_reply = False
+                continue
+            yield m
 
     def end(self):
         """End of chat: run extraction once (A3)."""

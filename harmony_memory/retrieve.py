@@ -39,6 +39,9 @@ GLOBAL_SCOPES = {None, "", "all", "global", "every topic", "everything"}
 REMEMBER_ALL = re.compile(r"\bwhat (do|did) you (remember|know) about me\b|\b(list|show) (my|your) memor",
                           re.IGNORECASE)
 MAX_CONTEXTUAL = 5
+# G4 (Mayank, 9 Dec): text the user will send to someone else gets only the memories it names (D6).
+FOR_OTHERS = re.compile(r"\b(?:email|e-mail|message|letter|note|text|post|caption|card|reply|bio|invite|toast)\s+"
+                        r"(?:to|for)\b|\b(?:linkedin|instagram|facebook|twitter) post\b", re.IGNORECASE)
 
 
 def topics(text):
@@ -59,6 +62,7 @@ def retrieve(store, user_id, message, today: date, hidden=()):
     if REMEMBER_ALL.search(message):
         return memories, (time.perf_counter() - started) * 1000
     msg_topics = topics(message)
+    for_others = bool(FOR_OTHERS.search(message))
     chosen, contextual = [], []
     for m in memories:
         if m["kind"] == "preference":
@@ -66,6 +70,11 @@ def retrieve(store, user_id, message, today: date, hidden=()):
                 chosen.append(m)
             elif scope_topic(m["scope"]) in msg_topics:
                 chosen.append(m)
+        elif for_others:
+            # Named means a real shared word ("bakery"), not a filler like "new".
+            if {w for w in words(m["text"]) & words(message) if len(w) >= 4} or \
+                    shares_a_word(m["text"], " ".join(w for w in words(message) if len(w) >= 5)):
+                contextual.append(m)
         elif topics(m["text"]) & msg_topics or shares_a_word(m["text"], message):
             contextual.append(m)
     return chosen + contextual[:MAX_CONTEXTUAL], (time.perf_counter() - started) * 1000
