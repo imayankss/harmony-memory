@@ -53,8 +53,12 @@ def chat(args):
             print(f"[error: {e}]")
             continue
         if args.show_memories:
-            used = "; ".join(m["text"] for m in session.last_memories) or "none"
-            print(f"  [memories used: {used} | retrieval {session.retrieval_ms[-1]:.2f} ms]", file=sys.stderr)
+            if session.forget_turn:
+                ms, model = session.forget.timings[-1]
+                print(f"  [forget turn: {ms:.1f} ms{', model call' if model else ', local'}]", file=sys.stderr)
+            else:
+                used = "; ".join(m["text"] for m in session.last_memories) or "none"
+                print(f"  [memories used: {used} | retrieval {session.retrieval_ms[-1]:.2f} ms]", file=sys.stderr)
         print(f"assistant> {reply}")
     if session.messages:
         report = session.end()

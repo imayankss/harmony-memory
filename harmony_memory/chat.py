@@ -42,13 +42,14 @@ class ChatSession:
         self.forget = ForgetHandler(store, user_id, provider, timing_log)
         self.started_at = started_at or datetime.now().astimezone()
         self.conversation_id = f"chat-{uuid.uuid4().hex[:8]}"
-        self.messages, self.retrieval_ms, self.last_memories = [], [], []
+        self.messages, self.retrieval_ms, self.last_memories, self.forget_turn = [], [], [], False
 
     def turn(self, text, now=None):
         now = now or datetime.now().astimezone()
         self.messages.append({"role": "user", "content": text})
         # Forget requests are handled before the reply, locally where possible; the delete commits first (D7, D9).
         forget_reply = self.forget.handle(text)
+        self.forget_turn = forget_reply is not None
         if forget_reply is not None:
             self.last_memories = []
             self.messages.append({"role": "assistant", "content": forget_reply})
