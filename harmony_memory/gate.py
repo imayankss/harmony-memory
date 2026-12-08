@@ -34,11 +34,31 @@ RESTRICTED = re.compile(r"\b(" + "|".join([
     r"arrest\w*", r"convict\w*", r"criminal", r"prison", r"jail", r"felony",
 ]) + r")\b", re.IGNORECASE)
 
+STOPWORDS = set("""the and for that this what with you your about from have has had are was were not but all any
+can will just told tell please want don't dont forget remember stored store keep anymore more also that's it's i'm
+user prefers prefer likes""".split())
+# A clear end date has a day: a number or a day word. "in March" alone is not clear (policy S1).
+DAY_IN_TEXT = re.compile(r"\d|\b(today|tonight|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b",
+                         re.IGNORECASE)
+
+# D1: instructions that would make the assistant dishonest are never stored.
+DISHONEST = re.compile(r"\b(always|must|never)\b.{0,30}\b(agree|question|disagree|correct|contradict|flatter)", re.IGNORECASE)
+
 _QUOTE_CHARS = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"'})
 
 
 def norm(s):
     return " ".join(s.translate(_QUOTE_CHARS).lower().split())
+
+
+def words(text):
+    return {w for w in re.findall(r"[a-z0-9']+", norm(text)) if len(w) >= 3 and w not in STOPWORDS}
+
+
+def shares_a_word(a, b):
+    """Loose topic match: a shared content word, or a shared 5-letter stem (vegetarian/vegetarians)."""
+    wa, wb = words(a), words(b)
+    return bool(wa & wb) or any(len(x) >= 5 and len(y) >= 5 and x[:5] == y[:5] for x in wa for y in wb)
 
 
 def restricted(text):
@@ -71,6 +91,10 @@ def check(op, user_id, user_messages, store, chat_date: date):
     if not quotes_found(op.get("quotes") or op.get("quote") or [], user_messages):
         return "reject", "evidence: quote missing or not in a user message", None
     if kind_of_op == "DELETE":
+        # A wrong deletion is worse than a missed one (N7): the request must name the memory's topic.
+        q = op.get("quotes") or op.get("quote") or []
+        if not shares_a_word(" ".join([q] if isinstance(q, str) else q), target["text"]):
+            return "reject", "delete: the user's words don't match this memory", None
         return "accept", "delete supported by the user's words", {"id": target["id"]}
 
     about = op.get("about", "user")
@@ -92,6 +116,8 @@ def check(op, user_id, user_messages, store, chat_date: date):
     }
     if not fields["text"] or len(fields["text"]) > 300:
         return "reject", "empty or overlong text", None
+    if DISHONEST.search(fields["text"]):
+        return "reject", "instruction would make the assistant dishonest (D1)", None
     if fields["kind"] not in KINDS or fields["subject"] not in SUBJECTS:
         return "reject", "bad kind or subject label", None
     # A user's own project (e.g. a novel's character) may mention health; facts about the user may not (P7).
@@ -106,6 +132,9 @@ def check(op, user_id, user_messages, store, chat_date: date):
             return "reject", "event without a clear end date (D5)", None
         if end < chat_date:
             return "reject", "event already over", None
+        q = op.get("quotes") or op.get("quote") or []
+        if not any(DAY_IN_TEXT.search(x) for x in ([q] if isinstance(q, str) else q)):
+            return "reject", "event end date not stated by the user (D5)", None
         fields["expires_at"] = (end + timedelta(days=1)).isoformat()
     if target:
         fields["id"] = target["id"]

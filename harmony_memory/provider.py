@@ -68,14 +68,14 @@ class GeminiProvider:
         started = time.monotonic()
         for attempt in range(self.max_retries + 1):
             try:
-                with urllib.request.urlopen(req, timeout=60) as r:
+                with urllib.request.urlopen(req, timeout=120) as r:
                     return json.load(r), attempt, started
             except urllib.error.HTTPError as e:
                 if e.code not in (429, 500, 503) or attempt == self.max_retries:
                     raise ProviderError(f"{self.model}: HTTP {e.code}") from None
-            except urllib.error.URLError as e:
+            except (urllib.error.URLError, TimeoutError) as e:
                 if attempt == self.max_retries:
-                    raise ProviderError(f"{self.model}: {e.reason}") from None
+                    raise ProviderError(f"{self.model}: {getattr(e, 'reason', e)}") from None
             time.sleep(2 ** attempt * 2)
 
 

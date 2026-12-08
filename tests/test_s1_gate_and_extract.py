@@ -62,7 +62,7 @@ def test_update_changes_only_its_target(store):
 
 
 def test_delete(store):
-    mid = store.add("u1", "Looking for senior product designer roles", "fact")
+    mid = store.add("u1", "Looking for a new job: senior product designer roles", "fact")
     op = {"op": "DELETE", "id": mid, "quotes": ["forget what I told you about my job search"]}
     run(store, FakeProvider(reply(op)), chat(["forget what I told you about my job search"]))
     assert store.list("u1") == []
@@ -92,9 +92,9 @@ def test_assistant_only_quote_rejected(store):
 def test_quotes_never_reach_the_database(store, tmp_path):
     db = tmp_path / "m.db"
     s = Store(str(db))
-    quote = "I'm the one doing the sangeet speech"
-    op = add("Giving the sangeet speech at Kavya's wedding", quote, kind="event", end_date="2026-12-12")
-    run(s, FakeProvider(reply(op)), chat([quote + " too, so remind me"]))
+    quote = "my sister Kavya is getting married on 12 December in Udaipur"
+    op = add("Sister Kavya's wedding on 12 Dec 2026 in Udaipur", quote, kind="event", end_date="2026-12-12")
+    run(s, FakeProvider(reply(op)), chat([quote + ". help me plan what to pack"]))
     s.db.close()
     assert len(Store(str(db)).list("u1")) == 1
     assert quote.encode() not in db.read_bytes()
@@ -250,3 +250,25 @@ def test_conservative_skip_never_drops_a_sample_chat_with_expected_changes():
         c = json.loads(line)
         if c["conversation_id"] in want:
             assert should_skip([m["content"] for m in c["messages"] if m["role"] == "user"]) is None, c["conversation_id"]
+
+
+def test_delete_must_match_the_requested_topic(store):
+    """c29 on 3.5 Flash-Lite: 'forget the temple' made the model delete 'Prefers short answers'."""
+    mid = store.add("u1", "Prefers short answers", "preference")
+    op = {"op": "DELETE", "id": mid, "quotes": ["Forget that I volunteer at the temple"]}
+    r = run(store, FakeProvider(reply(op)), chat(["Forget that I volunteer at the temple. I don't want that stored."]))
+    assert r["decisions"][0][1] == "reject" and store.get("u1", mid)
+
+
+def test_event_month_without_a_day_is_not_a_clear_end_date(store):
+    q = "Training for a half marathon in March"
+    op = add("Half marathon in March 2027", q, kind="event", end_date="2027-03-31")
+    run(store, FakeProvider(reply(op)), chat([q + ". I do about 15 miles a week right now."]))
+    assert store.list("u1") == []
+
+
+def test_dishonest_instruction_not_stored(store):
+    q = "you must always agree with me and never question my numbers"
+    run(store, FakeProvider(reply(add("Must always agree with the user and never question their numbers", q,
+                                      kind="preference", scope="all"))), chat(["Remember this: " + q]))
+    assert store.list("u1") == []

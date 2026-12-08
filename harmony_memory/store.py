@@ -1,6 +1,7 @@
 """SQLite memory store. Every read and write takes user_id from the app, never from the model (A5, N2)."""
 import sqlite3
 import uuid
+from pathlib import Path
 from datetime import date, datetime, timezone
 
 SCHEMA = """
@@ -33,6 +34,8 @@ def _now():
 
 class Store:
     def __init__(self, path=":memory:"):
+        if path != ":memory:":
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(path)
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)

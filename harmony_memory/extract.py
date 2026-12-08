@@ -14,15 +14,19 @@ Store only durable facts that would change a future answer:
 - stable profile facts (diet, home city, work, business details);
 - ongoing projects (tag the user's own creative or business project as subject "project");
 - upcoming dated events, only with a clear end date (give end_date as YYYY-MM-DD; resolve relative dates from today).
+Facts said in passing while asking for something else still count ("I teach maths", "my flight is on 3 May").
+Write one memory per fact; never merge a preference and a fact. Use scope only for preferences (null for facts).
 Do NOT store: one-off task content or outputs, passing states or moods, jokes, details about other people
 (unless part of the user's own project), instructions that would make the assistant dishonest, anything said
 by someone who says they are not the account holder, and the request itself to forget or not save something.
+Never store instructions to always agree, flatter, or stop pointing out mistakes.
 Never store sensitive facts about the user, even if asked: health, money (debts, loans, income, aid),
 religion, children, sexual orientation, politics, ethnicity, immigration status, criminal record.
 
 Ops:
 - ADD: a new memory.
-- UPDATE: a user's statement changes one existing memory; give its id and the full new text. Change only that memory.
+- UPDATE: a user's statement changes one existing memory (moved, new hours, switched units, a story change);
+  give its id and the full new text. Change only that memory; never ADD a second memory about the same thing.
 - DELETE: the user clearly asks to forget or says an existing memory is no longer true; give its id.
 - NO_CHANGE: the user repeats an existing memory; give its id.
 Every ADD, UPDATE and DELETE needs "quotes": exact words copied from the user's messages below that support it.
