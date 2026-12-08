@@ -1,7 +1,7 @@
 # Harmony memory layer: sprint plan (approved)
 
 Status (8 Dec 2026, 16:50 UTC): **plan approved; S0 ready to start on Mayank's machine. No code written.**
-Deadline: brief received 07:48 on 8 Dec 2026, hand-in due 07:48 on 10 Dec 2026. Planning time counts toward the 6-hour cap, and the planning threads go into `sessions/`.
+Deadline: brief received 7:48 PM IST on 8 Dec 2026, hand-in due 7:48 PM IST on 10 Dec 2026. Planning time counts toward the 6-hour cap, and the planning threads go into `sessions/`.
 Coding runs in Claude Code on Mayank's machine. LLM access: one Google AI Studio key, set only as a local environment variable (never in files or chats).
 Policy: the approved [policy doc](https://claude.ai/artifact/FDREfpWR3EY4BLEov276DV) (a copy goes into the repo as `docs/policy.md`).
 
@@ -12,7 +12,7 @@ Build a small, testable memory layer for a chat assistant that extracts memories
 | # | Decision |
 |---|---|
 | A1 | Python. |
-| A2 | Provider adapter; test Gemini 3.5 Flash-Lite and Gemma 4 (both free on one Google key); keep the cheapest that passes N7. (Changed 8 Dec: 3.5 Flash-Lite replaces 2.5 Flash-Lite, see N9.) |
+| A2 | Provider adapter; test Gemini 3.5 Flash-Lite and Gemma 4 (`gemma-4-26b-a4b-it`) (both free on one Google key); keep the cheapest that passes N7. (Changed 8 Dec: 3.5 Flash-Lite replaces 2.5 Flash-Lite, see N9.) |
 | A3 | Extraction runs once when each chat ends. "Don't save this chat" skips the whole chat. Explicit forget requests are handled before the next reply. |
 | A4 | The model proposes ADD / UPDATE / DELETE / NO CHANGE. Before saving, the app checks the user's words support it, it is about the right user, and policy allows it. A correction changes only the affected memory. |
 | A5 | One SQLite table, one row per memory, stable ID and owner. Every read, update and delete is scoped to the current user. (N5 adds a small processed-conversations table.) |
@@ -61,7 +61,7 @@ Verify
 ### S1 Store, extraction, validation gate (95 min)
 Tasks
 - SQLite `memories(id, user_id, text, kind, scope, subject, created_at, updated_at, expires_at)`; `processed_conversations(conversation_id, user_id, processed_at)`. Every query takes `user_id` from the app.
-- Provider adapter for Gemini 3.5 Flash-Lite and Gemma 4; response cache keyed by prompt hash; token counts logged.
+- Provider adapter for Gemini 3.5 Flash-Lite and Gemma 4 (`gemma-4-26b-a4b-it`); response cache keyed by prompt hash; token counts logged.
 - End-of-chat extractor: chat + the user's current memories in; ops out (ADD / UPDATE / DELETE / NO CHANGE) with quote and labels.
 - Validation gate before any write: N1 quote check (quote discarded after), N2 ownership from app ID + uncertain-label skip + restricted-content check, policy categories, expiry (clear end date → `expires_at`; unclear → not saved).
 - `replay` command; skip already-processed conversation IDs.
