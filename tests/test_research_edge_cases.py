@@ -805,3 +805,28 @@ def test_X4_remember_again_still_lifts_the_block_in_an_open_chat():
     s.turn("actually, please remember I live in Pune")
     s.end()
     assert texts(store) == ["Lives in Pune"]
+
+
+def test_X5_after_a_forget_no_file_the_app_writes_holds_the_fact(tmp_path, monkeypatch):
+    """X5 (approved 8 Dec): a zero-hit search over every file the app writes in a chat (database and journal,
+    usage log, forget timing log, response cache folder), after a chat that saved, recalled and then forgot a fact.
+    Not covered: filesystem/SSD remnants, backups, terminal scrollback, the provider's retention of prompts."""
+    fact, secret = "Has a dog named Pepperoni-7731", b"Pepperoni-7731"
+    replies = [json.dumps({"ops": [op("ADD", fact, "my dog Pepperoni-7731")]}), "Pepperoni-7731 sounds lovely!",
+               json.dumps({"ops": []})]
+    monkeypatch.setattr(GeminiProvider, "_post", lambda self, body: (
+        {"candidates": [{"content": {"parts": [{"text": replies.pop(0)}]}}], "usageMetadata": {}}, 0, 0.0))
+    store = Store(str(tmp_path / "memory.db"))
+    provider = GeminiProvider("gemini-3.5-flash-lite", cache_dir=tmp_path / "cache")
+    first = ChatSession(store, provider, "u1", started_at=NOW, timing_log=tmp_path / "timing.jsonl")
+    first.messages.append({"role": "user", "content": "my dog Pepperoni-7731 loves the park"})
+    first.forget.seen.append("my dog Pepperoni-7731 loves the park")
+    first.end()
+    second = ChatSession(store, provider, "u1", started_at=NOW, timing_log=tmp_path / "timing.jsonl")
+    assert "Pepperoni" in second.turn("what is my dog called?")
+    assert second.turn("forget that").startswith("Done")
+    second.end()
+    store.db.close()
+    written = [f for f in tmp_path.rglob("*") if f.is_file()]
+    assert {f.name for f in written} >= {"memory.db", "timing.jsonl"}
+    assert [f for f in written if secret in f.read_bytes()] == []
