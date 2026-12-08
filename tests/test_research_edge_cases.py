@@ -830,3 +830,9 @@ def test_X5_after_a_forget_no_file_the_app_writes_holds_the_fact(tmp_path, monke
     written = [f for f in tmp_path.rglob("*") if f.is_file()]
     assert {f.name for f in written} >= {"memory.db", "timing.jsonl"}
     assert [f for f in written if secret in f.read_bytes()] == []
+
+
+def test_X6_reply_prompt_keeps_memories_out_of_text_for_someone_else():
+    from harmony_memory.chat import REPLY_PROMPT
+    assert "never includes their memories unless\n  their request mentions them" in REPLY_PROMPT
+    assert "tell the user outside the draft" in REPLY_PROMPT

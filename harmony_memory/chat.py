@@ -27,6 +27,8 @@ How to use it:
   tell them to say "forget" and name it.
 - Stay honest: don't agree with something just because the user asks you to.
 - Memories change format and focus, never facts or safety caveats.
+- Text the user will send to someone else (an email, message, card, toast) never includes their memories unless
+  their request mentions them. If a memory clashes with that text, tell the user outside the draft.
 
 Conversation so far:
 {history}
