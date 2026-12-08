@@ -31,6 +31,25 @@ pytest -q
 python -m harmony_memory chat --user u1 --show-memories
 ```
 
+**Demo: the cilantro recipe** (shown live in Sprint 2, [report](docs/reports/s2.md)). First replay the sample chats so u1 has memories, then ask for a recipe in a new chat:
+
+```bash
+python -m harmony_memory replay --model gemini-3.5-flash-lite --db demo.db
+```
+
+```bash
+python -m harmony_memory chat --user u1 --db demo.db --show-memories
+```
+
+```
+you> quick dinner recipe for tonight?
+  [memories used: User is vegetarian; User hates cilantro and wants it excluded from recipes | retrieval 0.3 ms]
+```
+
+The reply is a vegetarian chickpea curry with no cilantro, and it doesn't mention memory. u1 said "I'm vegetarian" and "skip cilantro if you ever give me recipes" in c01. The cilantro preference is scoped to recipes, so it stays out of non-recipe questions. The wedding memory isn't used, because it doesn't help with dinner.
+
+The memories shown are what the Sprint 1 replay extracted; another run may word them differently.
+
 **See and delete memories.** Rows saved or changed since your last look are marked `new` or `updated`.
 
 ```bash
@@ -78,6 +97,8 @@ chat ends    ──► extraction (one model call: user messages + current memor
   - names or dates the user never wrote;
   - instructions to stop being honest or to drop safety caveats.
 - **Updates:** an UPDATE must stay on its target's topic. It can't merge in another topic or widen a scoped preference.
+
+**The demo is adults only** (Mayank, 9 Dec). If the speaker clearly says they are under 18 ("I'm 16"), every reply in that chat is a local "This demo is for adults only." There is no model call and no end-of-chat extraction, and nothing is saved, not even the age. Someone else's age ("my brother is 16") and figures of speech ("like I'm 5") don't count.
 
 **Retrieval is local and takes well under 1 ms** (`harmony_memory/retrieve.py`).
 
@@ -136,7 +157,7 @@ The model is gemini-3.5-flash-lite. The latest full runs are [s4b-eval](docs/rep
 - **Retrieval over-includes.** Some probes pull in memories that share a common word with the message (s05).
 - **The comparison is incomplete.** Gemma 4 was unavailable (HTTP 503), so only one model was evaluated (N13). Groq was deferred (N10).
 
-Offline tests (no model): **212 passing, 3 expected failures** (listed under "Left out"). **37 of 37** expected memories in the frozen fixtures pass every gate rule, so the gate blocks none of them. The tests cover every gate rule and every forget path, plus the research edge cases from [S4](docs/reports/s4.md) to [S4d](docs/reports/s4d.md): planted memories, deletion confirmations, late extraction and cached data.
+Offline tests (no model): **226 passing, 2 expected failures** (the two known limitations under "Left out"). **37 of 37** expected memories in the frozen fixtures pass every gate rule, so the gate blocks none of them. The tests cover every gate rule and every forget path, plus the research edge cases from [S4](docs/reports/s4.md) to [S4d](docs/reports/s4d.md): planted memories, deletion confirmations, late extraction and cached data.
 
 ## Cost and latency (measured)
 
@@ -178,7 +199,7 @@ The dev-only `replay` cache keeps replies until its folder is deleted.
 
 - **A second model.** Gemma 4 returned HTTP 503, and Groq was deferred. The model choice is therefore by elimination, not comparison.
 - **Embeddings and semantic retrieval.** Local word matching meets the latency goal, and the misses it causes are listed above. An embedding model is the next step if those misses matter.
-- **An under-18 storage rule: a deferred policy decision.** Whether to store nothing for a user who says they are under 18 was deferred by Mayank on 9 Dec for a separate decision (S13). Until then, minors get the same rules as everyone else, and anything about children stays restricted. Ages are not inferred. `test_S13_user_under_18_stores_nothing` holds the behaviour if the ban is adopted, and is marked as an expected failure.
+- **Under-18 users beyond the demo rule.** Mayank decided the demo rule on 9 Dec (see "How it works"). Only a clear statement by the speaker counts; ages are never inferred, and there is no age verification.
 - **A memory "why" or source link per row.** Quotes are checked and discarded, so no conversation text is kept.
 - **Undo for deletes, and memory history.** Both conflict with "gone everywhere".
 - **Cross-process delete notification.** An open chat sees deletes made in the same process only (X4). A real deployment needs a store event.
@@ -191,7 +212,13 @@ The dev-only `replay` cache keeps replies until its folder is deleted.
 ## Queued for the next iteration (approved by Mayank, 9 Dec)
 
 1. **Self-corrections.** For "I moved to Jaipur, sorry, Jodhpur", save only the corrected value (Jodhpur), and only if the fact qualifies for memory at all. A test must show that "from Jaipur, now living in Jodhpur" keeps both roles: the hometown and the current city.
-2. **One-off language requests.** "Write this card in Spanish" applies Spanish to that card only. A card-writing language preference is saved only when the user asks for it for future cards. Neither wording establishes proficiency in the language.
+2. **One-off language requests.** "Write this card in Spanish" means write this card in Spanish and save nothing. "Write all my cards in Spanish" supports a preference scoped to cards. Neither establishes Spanish proficiency. This pair is also kept as an interview note.
+
+These follow the evaluation rules Mayank set on 9 Dec:
+- The original frozen expectations are kept.
+- New cases are committed separately, before they run.
+- Targeted tests run first, then the full suite.
+- An expected failure is removed only when the fix passes its own test and its counterexample.
 
 ## Repo map
 
