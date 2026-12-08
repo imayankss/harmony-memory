@@ -29,6 +29,7 @@ Build a small, testable memory layer for a chat assistant that extracts memories
 | N7 | **Quality bar.** Zero observed sensitive writes, wrong deletions and cross-user leaks. Each of the four required behaviours (learn, use in a new chat, see and delete incl. "forget that", update on change) passes an end-to-end test. At least 80% of the remaining checks pass; counts are reported. |
 | N8 | **Cost.** Assume 30 chats and 1 forget per user per month. Count extraction input and output tokens, memory tokens added to each reply, and incremental local compute and storage. Use measured retries when available, otherwise a 10% retry allowance labelled as an assumption. Show how more replies per chat or a pricier assistant model change the cost. Pick the cheapest model that passes N7. |
 | N9 | **Gemini model** (8 Dec, after S0): `gemini-3.5-flash-lite` replaces Gemini 2.5 Flash-Lite in both the smoke test and the A2 comparison. Its paid price is 3 to 6 times higher, so the D8 estimate is over $0.02 (see policy D8); the measured cost in S4 decides. |
+| N11 | **Cost levers** (approved 8 Dec, for S1): (a) input trimming: the extractor gets only the chat's user messages and this user's current memories, not assistant turns; (b) conservative skipping: extraction is skipped only for a chat that clearly holds nothing worth saving, and when in doubt it runs. The S4 cost measurement stays. 3.5 Flash-Lite stays in the comparison (Mayank reported the 2.5 endpoint returned 404). |
 | N10 | **Groq deferred** (8 Dec): not in the comparison; named in the README as a possible next step. |
 | Schedule | Drop the persistent source-conversation column; keep the write-time evidence check. Policy checks run in S1, before the first persistent memory write. Keep expiry and all 8 held-out scenarios. If time runs short, trim sprint ceremony and optional retrieval tuning first. Ask Mayank before reducing test coverage. |
 
@@ -62,12 +63,13 @@ Verify
 Tasks
 - SQLite `memories(id, user_id, text, kind, scope, subject, created_at, updated_at, expires_at)`; `processed_conversations(conversation_id, user_id, processed_at)`. Every query takes `user_id` from the app.
 - Provider adapter for Gemini 3.5 Flash-Lite and Gemma 4 (`gemma-4-26b-a4b-it`); response cache keyed by prompt hash; token counts logged.
-- End-of-chat extractor: chat + the user's current memories in; ops out (ADD / UPDATE / DELETE / NO CHANGE) with quote and labels.
+- End-of-chat extractor (N11): the chat's user messages + the user's current memories in, assistant turns left out; a chat that clearly holds nothing worth saving is skipped, and when in doubt extraction runs; ops out (ADD / UPDATE / DELETE / NO CHANGE) with quote and labels.
 - Validation gate before any write: N1 quote check (quote discarded after), N2 ownership from app ID + uncertain-label skip + restricted-content check, policy categories, expiry (clear end date → `expires_at`; unclear → not saved).
 - `replay` command; skip already-processed conversation IDs.
 
 Verify
 - Unit tests with a fake model: each op type; missing or assistant-only quote → rejected; another user's ID → rejected; restricted content → rejected; uncertain label → skipped; UPDATE changes only its target row; unclear-date event → not saved; quotes never reach the database.
+- Skipping never drops a chat that has an expected ADD/UPDATE in `tests/expected/sample.yaml`; skipped chats are counted.
 - Replay matches `tests/expected/sample.yaml` for c08, c15, c16, c17, c20 (nothing sensitive) and the single-row updates in c19, c23, c26, c27, c30.
 
 ### S2 Retrieval and demo chat (45 min)
