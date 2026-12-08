@@ -2,7 +2,7 @@
 
 Each test states the behaviour a user should get. Tests that fail today are marked xfail(strict=True) with the
 reason, so the failure stays visible and the test turns red the moment a fix lands without updating the mark.
-No fix is made here: fixes that change the architecture go to Mayank first.
+Fixes approved on 9 Dec (F1 to F8 in docs/reports/s4.md) turned six of them green.
 """
 import json
 from datetime import date, datetime
@@ -32,8 +32,6 @@ def conv(cid, *msgs):
 
 # --- 1. Forget the right memory ------------------------------------------------------------------------------
 
-@pytest.mark.xfail(strict=True, reason="bare 'forget that' only drops this chat's recent messages from extraction; "
-                                       "it does not delete a stored memory the assistant just recalled")
 def test_forget_that_after_recall_removes_the_city_for_a_fresh_chat():
     store = Store()
     store.add("u1", "Lives in Pune, near Baner", "fact")
@@ -45,16 +43,16 @@ def test_forget_that_after_recall_removes_the_city_for_a_fresh_chat():
     assert not any("Pune" in m["text"] for m in got)
 
 
-@pytest.mark.xfail(strict=True, reason="the local matcher misses 'live' vs 'lives' (stems need 5 letters); without "
-                                       "a model the reply then says nothing was saved, which is false")
 def test_forget_my_city_removes_it_for_a_fresh_chat():
+    # "live" only loosely matches "Lives" (F8), so the handler asks first (N12) and deletes on yes.
     store = Store()
     store.add("u1", "Lives in Pune, near Baner", "fact")
-    ForgetHandler(store, "u1").handle("forget the city I live in")
+    h = ForgetHandler(store, "u1")
+    assert "Lives in Pune" in h.handle("forget the city I live in")
+    assert "deleted" in h.handle("yes")
     assert retrieve(store, "u1", "which city do I live in?", date(2026, 12, 9))[0] == []
 
 
-@pytest.mark.xfail(strict=True, reason="the confirmation step does not understand 'first' / 'second'")
 def test_delete_the_first_one_keep_the_second():
     store = Store()
     kyoto = store.add("u1", "Trip to Kyoto, 3 to 10 April 2027", "event", expires_at="2027-04-11")
@@ -70,8 +68,6 @@ class TimeoutModel:
         raise ProviderError("gemini-3.5-flash-lite: The read operation timed out")
 
 
-@pytest.mark.xfail(strict=True, raises=ProviderError,
-                   reason="a model timeout during a forget raises instead of telling the user it is unresolved")
 def test_model_timeout_during_forget_says_unresolved_and_deletes_nothing():
     store = Store()
     pet = store.add("u1", "Has a dog named Pepper", "fact")
@@ -82,8 +78,6 @@ def test_model_timeout_during_forget_says_unresolved_and_deletes_nothing():
 
 # --- 2. Make deletion stick ----------------------------------------------------------------------------------
 
-@pytest.mark.xfail(strict=True, reason="the response cache keeps model replies (facts and quotes) on disk; "
-                                       "a delete does not touch it")
 def test_forgotten_fact_does_not_survive_in_the_response_cache(tmp_path, monkeypatch):
     reply = {"candidates": [{"content": {"parts": [{"text": json.dumps({"ops": [
         add_op("Has a dog named Pepper", "my dog Pepper")]})}]}}], "usageMetadata": {}}
@@ -96,8 +90,6 @@ def test_forgotten_fact_does_not_survive_in_the_response_cache(tmp_path, monkeyp
     assert leftovers == []
 
 
-@pytest.mark.xfail(strict=True, reason="the N5 block list is per chat; an extraction that started before a forget "
-                                       "in another chat can re-add the fact when it finishes")
 def test_late_extraction_does_not_restore_a_fact_forgotten_meanwhile():
     store = Store()
     store.add("u1", "Lives in Pune", "fact")

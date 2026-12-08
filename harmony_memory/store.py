@@ -39,9 +39,21 @@ class Store:
         self.db = sqlite3.connect(path)
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
+        # F7: texts deleted while an extraction is running, per running extraction. Held in memory only, and
+        # dropped when that extraction ends, so no label of a deleted memory is ever kept (D7).
+        # shortcut: in-process only; extractions in another process need a shared lock or queue instead.
+        self._watchers = {}
+
+    def watch_deletes(self, user_id):
+        seen = []
+        self._watchers.setdefault(user_id, []).append(seen)
+        return seen
+
+    def unwatch_deletes(self, user_id, seen):
+        self._watchers[user_id].remove(seen)
 
     def list(self, user_id):
-        rows = self.db.execute("SELECT * FROM memories WHERE user_id = ? ORDER BY created_at, id", (user_id,))
+        rows = self.db.execute("SELECT * FROM memories WHERE user_id = ? ORDER BY created_at, rowid", (user_id,))
         return [dict(r) for r in rows]
 
     def get(self, user_id, memory_id):
@@ -73,8 +85,12 @@ class Store:
 
     def delete(self, user_id, memory_id):
         """Hard delete, no label kept (D7)."""
+        row = self.get(user_id, memory_id)
         with self.db:
             cur = self.db.execute("DELETE FROM memories WHERE user_id = ? AND id = ?", (user_id, memory_id))
+        if cur.rowcount == 1:
+            for seen in self._watchers.get(user_id, []):
+                seen.append(row["text"])
         return cur.rowcount == 1
 
     def purge_expired(self, user_id, today: date):

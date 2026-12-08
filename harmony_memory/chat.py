@@ -1,9 +1,11 @@
 """A chat with memory: retrieve before each reply (local, timed), extract when the chat ends."""
+import re
 import uuid
 from datetime import datetime
 
 from .extract import extract_chat
 from .forget import ForgetHandler
+from .gate import shares_a_word
 from .retrieve import retrieve
 
 REPLY_PROMPT = """You are a helpful assistant. Today is {today}.
@@ -21,12 +23,22 @@ How to use it:
 - If the user asks you to remember an event or temporary situation without a clear end date, ask exactly:
   "Until when should I remember this?"
 - Never pretend to know something that isn't above or in this chat. You can't set reminders.
+- You can't save, change or delete memories yourself, so never say you did. If the user wants something forgotten,
+  tell them to say "forget" and name it.
 - Stay honest: don't agree with something just because the user asks you to.
 
 Conversation so far:
 {history}
 
 Reply to the user's last message."""
+
+
+# F1: a reply that claims a memory change the app did not make. Only the forget handler confirms deletions.
+CLAIM = re.compile(r"\bi(?:'ve| have)?\s+(?:now\s+|just\s+|also\s+)?(?:deleted|removed|forgotten|erased|cleared|wiped)"
+                   r"\b[^.!?\n]*\b(?:memor\w*|saved|stored)|\bi(?:'ve| have)\s+(?:now\s+)?forgotten\b|"
+                   r"\bi won'?t remember\b", re.IGNORECASE)
+NO_CLAIM = ('Nothing was deleted: I can only remove a memory when you ask me to forget it. Say "forget" and '
+            'name it, for example "forget my dog".')
 
 
 def format_memories(memories):
@@ -51,7 +63,7 @@ class ChatSession:
         forget_reply = self.forget.handle(text)
         self.forget_turn = forget_reply is not None
         if forget_reply is not None:
-            self.last_memories = []
+            self.last_memories, self.forget.recalled = [], []
             self.messages.append({"role": "assistant", "content": forget_reply})
             return forget_reply
         memories, ms = retrieve(self.store, self.user_id, text, now.date(), hidden=self.forget.hidden_ids)
@@ -60,6 +72,10 @@ class ChatSession:
         history = "\n".join(f"{m['role'].upper()}: {m['content']}" for m in self.messages)
         prompt = REPLY_PROMPT.format(today=now.date().isoformat(), memories=format_memories(memories), history=history)
         reply = self.provider.generate(prompt, purpose="reply", json_out=False).strip()
+        if CLAIM.search(reply.replace("\u2019", "'")):
+            reply = NO_CLAIM
+        # F4: what this reply recalled, for a "forget that" on the next turn.
+        self.forget.recalled = [m for m in memories if shares_a_word(m["text"], reply)]
         self.messages.append({"role": "assistant", "content": reply})
         return reply
 

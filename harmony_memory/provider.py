@@ -1,6 +1,7 @@
 """Small provider adapter for the Gemini API (A2): one generate(prompt) -> text call per model.
 
-Responses are cached by prompt hash, and every real call's token counts go to a usage log for the S4 cost report.
+Every real call's token counts (no text) go to a usage log for the S4 cost report. Responses are cached by prompt
+hash only when asked (cache=True, for dev replays): a cached reply holds the user's words, which a forget can't reach.
 The key comes only from GEMINI_API_KEY and is sent only in a request header.
 """
 import hashlib
@@ -28,18 +29,18 @@ class ProviderError(RuntimeError):
 
 
 class GeminiProvider:
-    def __init__(self, model, cache_dir=CACHE_DIR, max_retries=5):
+    def __init__(self, model, cache_dir=CACHE_DIR, max_retries=5, cache=False):
         if model not in MODELS:
             raise ValueError(f"unknown model {model!r}; known: {', '.join(MODELS)}")
         self.model, self.max_retries = model, max_retries
-        self.cache = Path(cache_dir) / "llm"
+        self.cache = Path(cache_dir) / "llm" if cache else None
         self.usage_log = Path(cache_dir) / "usage.jsonl"
 
     def generate(self, prompt, purpose="extract", json_out=True):
         mode = "" if json_out else "text\n"
         key = hashlib.sha256(f"{self.model}\n{mode}{prompt}".encode()).hexdigest()
-        cached = self.cache / f"{key}.json"
-        if cached.exists():
+        cached = self.cache / f"{key}.json" if self.cache else None
+        if cached and cached.exists():
             return json.loads(cached.read_text())["text"]
         config = dict(MODELS[self.model])
         if not json_out:
@@ -49,8 +50,10 @@ class GeminiProvider:
         parts = out.get("candidates", [{}])[0].get("content", {}).get("parts", [])
         text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
         usage = out.get("usageMetadata", {})
-        self.cache.mkdir(parents=True, exist_ok=True)
-        cached.write_text(json.dumps({"text": text}))
+        if cached:
+            self.cache.mkdir(parents=True, exist_ok=True)
+            cached.write_text(json.dumps({"text": text}))
+        self.usage_log.parent.mkdir(parents=True, exist_ok=True)
         with self.usage_log.open("a") as f:
             f.write(json.dumps({
                 "model": self.model, "purpose": purpose, "retries": retries,

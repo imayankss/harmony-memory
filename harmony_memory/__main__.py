@@ -10,7 +10,8 @@ from .store import Store
 
 
 def replay(args):
-    store, provider = Store(args.db), GeminiProvider(args.model)
+    # Dev replays of the sample file reuse cached replies; live chats never cache (F6).
+    store, provider = Store(args.db), GeminiProvider(args.model, cache=True)
     chats = [json.loads(line) for line in open(args.data) if line.strip()]
     for chat in chats:
         # The app's user ID; in the sample file it is the account the chat was logged under.

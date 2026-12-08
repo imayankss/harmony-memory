@@ -116,6 +116,14 @@ def extract_chat(store, provider, conversation, user_id, forget=None):
         user_msgs = [m for i, m in enumerate(user_msgs) if i not in forget.blocked_msg_idx]
         blocked_texts = forget.blocked_texts
 
+    deleted_meanwhile = store.watch_deletes(user_id)  # F7: deletes that land while the model is working
+    try:
+        return _extract(store, provider, cid, user_id, user_msgs, started, forget, blocked_texts, deleted_meanwhile)
+    finally:
+        store.unwatch_deletes(user_id, deleted_meanwhile)
+
+
+def _extract(store, provider, cid, user_id, user_msgs, started, forget, blocked_texts, deleted_meanwhile):
     skip = "skipped: user asked not to save this chat" if forget and forget.skip_chat else should_skip(user_msgs)
     if skip:
         status, ops = skip, []
@@ -128,13 +136,16 @@ def extract_chat(store, provider, conversation, user_id, forget=None):
             # Keep the chat unprocessed so a later replay can retry it.
             return {"status": f"error: {e}", "decisions": [], "applied": 0}
 
+    # Forgotten in this chat (N5), or deleted elsewhere while the model was working (F7). Snapshot now, so this
+    # chat's own DELETE ops below don't block its own ADDs ("moved from Pune to Mumbai").
+    forgotten = blocked_texts + list(deleted_meanwhile)
     decisions, applied = [], 0
     now = started.isoformat()
     for op in ops:
         decision, reason, fields = gate.check(op, user_id, user_msgs, store, started.date())
         if decision == "accept" and str(op.get("op")).upper() in ("ADD", "UPDATE") and \
-                any(gate.shares_a_word(fields["text"], b) for b in blocked_texts):
-            decision, reason = "reject", "forgotten in this chat (N5)"
+                any(gate.shares_a_word(fields["text"], b) for b in forgotten):
+            decision, reason = "reject", "forgotten in this chat or while extraction ran (N5, F7)"
         decisions.append((op, decision, reason))
         if decision != "accept" or fields is None:
             continue
