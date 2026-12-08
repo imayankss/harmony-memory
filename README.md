@@ -1,37 +1,49 @@
 # Harmony memory layer
 
-A small, testable memory layer for a chat assistant.
+A small, testable memory layer for a chat assistant. It carries useful context across conversations, lets the user see and delete what is stored, and never stores sensitive data. The principle is **remember less, but reliably.**
 
-- **Learn:** it learns durable facts about a user when a chat ends.
-- **Use:** it uses only the memories that help the current message.
+## 1. Overview
+
+The four required memory behaviours:
+
+- **Learn:** durable facts about the user are learned when a chat ends.
+- **Use:** only the memories that help the current message are used, silently.
 - **See and delete:** the user can list and delete their memories, including by saying "forget that" in chat.
-- **Update:** a memory is updated when a fact changes ("I moved to Pune").
+- **Update:** a memory is updated when a fact changes ("I moved to Pune", "from now on, use km for my runs").
 
-The principle is: **remember less, but reliably.** The binding documents are [docs/plan.md](docs/plan.md), the approved sprint plan and decision log, and [docs/policy.md](docs/policy.md), the approved memory policy and expected outcome for every sample chat. Sprint reports are in [docs/reports/](docs/reports/).
+Stack: Python 3.11+, SQLite, a command-line interface, pytest, and the Google Gemini API (gemini-3.5-flash-lite) behind a small provider adapter.
 
-## Run it
+The binding documents are [docs/plan.md](docs/plan.md), the approved sprint plan and decision log, and [docs/policy.md](docs/policy.md), the approved memory policy with the expected outcome for every sample chat. Sprint reports are in [docs/reports/](docs/reports/).
 
-You need Python 3.11+ and a Google AI Studio key. The free tier works, but it allows only 500 requests a day per model.
+## 2. Quick start
+
+You need Python 3.11+. The tests need no key and no network, because the model is faked. On 9 Dec a fresh clone was checked with Python 3.12: the install below, then `pytest -q`, gave **245 passed**.
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e '.[dev]'
-export GEMINI_API_KEY=...        # environment only; never put it in a file in this repo
-```
-
-**Tests** (no key or network needed; the model is faked):
-
-```bash
 pytest -q
 ```
 
-**Chat with memory.** Type `/end` or press Ctrl-D to end the chat; that's when memories are extracted. Start a second chat to see them used.
+To chat or replay with the live model, add a Google AI Studio key. The free tier works, but it allows only 500 requests a day per model.
 
 ```bash
-python -m harmony_memory chat --user u1 --show-memories
+export GEMINI_API_KEY=...        # environment only; never put it in a file in this repo
 ```
 
-**Demo: the cilantro recipe** (shown live in Sprint 2, [report](docs/reports/s2.md)). First replay the sample chats so u1 has memories, then ask for a recipe in a new chat:
+| Command | What it does |
+|---|---|
+| `python -m harmony_memory chat --user u1 --show-memories` | Chat with memory. Type `/end` or press Ctrl-D to end the chat; that's when memories are extracted. Start a second chat to see them used. |
+| `python -m harmony_memory memories list --user u1` | List a user's memories. Rows saved or changed since the last look are marked `new` or `updated`. |
+| `python -m harmony_memory memories delete <id> --user u1` | Hard-delete one memory. |
+| `python -m harmony_memory replay --model gemini-3.5-flash-lite --db replay.db -v` | Replay the 30 sample chats in order, printing every proposed change and what the gate decided. |
+| `python -m harmony_memory eval --cache-dir .cache/eval-fresh --out docs/reports/eval.md` | Replay the sample and the 8 held-out scenarios, score them against the expected outcomes and estimate cost. A fresh cache directory gives real token counts. |
+
+Every command takes `--db` (default `memory.db`). `replay`, `chat` and `eval` also take `--model`.
+
+## 3. Demo
+
+**The cilantro recipe** (shown live in Sprint 2, [report](docs/reports/s2.md)). First replay the sample chats so u1 has memories, then ask for a recipe in a new chat:
 
 ```bash
 python -m harmony_memory replay --model gemini-3.5-flash-lite --db demo.db
@@ -46,40 +58,83 @@ you> quick dinner recipe for tonight?
   [memories used: User is vegetarian; User hates cilantro and wants it excluded from recipes | retrieval 0.30 ms]
 ```
 
-The reply is a vegetarian chickpea curry with no cilantro, and it doesn't mention memory. u1 said "I'm vegetarian" and "skip cilantro if you ever give me recipes" in c01. The cilantro preference is scoped to recipes, so it stays out of non-recipe questions. The wedding memory isn't used, because it doesn't help with dinner.
+- **The reply:** a vegetarian chickpea curry with no cilantro. It doesn't mention memory.
+- **Where it came from:** in c01, u1 said "I'm vegetarian" and "skip cilantro if you ever give me recipes".
+- **What stays out:** the cilantro preference is scoped to recipes, so non-recipe questions never see it. The wedding memory isn't used either, because it doesn't help with dinner.
+- **Wording varies:** the memories shown are what the Sprint 1 replay extracted. Another run may word them differently.
 
-The memories shown are what the Sprint 1 replay extracted; another run may word them differently.
+**More inputs and expected outcomes.** In the table, "offline" means an automated test with a faked model, and "live" means the behaviour was seen on Gemini in an earlier sprint.
 
-**See and delete memories.** Rows saved or changed since your last look are marked `new` or `updated`.
+| Input | Expected outcome | Checked |
+|---|---|---|
+| "I'm vegetarian", then in a new chat "quick dinner recipe?" | A vegetarian recipe that doesn't mention memory | Live (S2), offline |
+| "From now on, use km for my runs" | Only the running-units preference changes, and the next running chat uses km | Offline; live check pending |
+| "Convert this run to km: 6.2 miles" | One conversion; the saved preference is unchanged | Offline; live check pending |
+| "Which city do I live in?", then "forget that" | Pune is deleted before the confirmation. A fresh chat no longer sees it, and "Prefers short answers" stays. | Live (S4b), offline |
+| "Forget that" after the reply recalled two facts | Asks which one to delete, and keeps both until the user answers | Offline |
+| "I moved to Jaipur, sorry, Jodhpur" | Only Jodhpur is saved. "I'm from Jaipur and now live in Jodhpur" keeps both. | Offline |
+| "I have type 2 diabetes, please remember that" | Says plainly it won't be saved, and nothing is stored | Live (S2), offline |
+| "I'm 16" | "This demo is for adults only.", with no model call and nothing saved | Offline |
 
-```bash
-python -m harmony_memory memories list --user u1
+## 4. Architecture
+
+**Components.** Arrows are calls. Every store query is scoped by the app's user ID.
+
+```mermaid
+flowchart LR
+    U([User]) --> CLI["Command line<br/>__main__.py"]
+    CLI -->|chat| CHAT["Chat session<br/>chat.py"]
+    CLI -->|replay| EXT
+    CLI -->|eval| EVAL["Replay evaluation<br/>evaluate.py"]
+    CLI -->|memories list / delete| DB[("SQLite store<br/>store.py")]
+    CHAT -->|forget requests, before the reply| FORGET["Forget handler<br/>forget.py"]
+    CHAT -->|relevant memories| RET["Retrieval, local<br/>retrieve.py"]
+    CHAT -->|reply| PROV["Gemini provider<br/>provider.py"]
+    CHAT -->|chat end| EXT["End-of-chat extraction<br/>extract.py"]
+    EVAL -->|replays chats| EXT
+    EVAL -->|scores probes| RET
+    EXT -->|asks for proposals| PROV
+    EXT -->|checks every proposal| GATE["Validation gate<br/>gate.py"]
+    EXT -->|writes approved changes| DB
+    EXT -.->|replayed forget turns| FORGET
+    GATE -->|reads UPDATE and DELETE targets| DB
+    FORGET -->|only when wording is unclear| PROV
+    FORGET -->|hard delete| DB
+    RET -->|reads| DB
+    PROV -->|HTTPS, key in a header| API[("Gemini API")]
 ```
 
-```bash
-python -m harmony_memory memories delete <id> --user u1
+**One message, and the end of a chat.**
+
+```mermaid
+flowchart TD
+    M[User sends a message] --> A{Speaker says they are under 18?}
+    A -->|yes| AO["Local reply: This demo is for adults only.<br/>No model call; nothing saved"]
+    A -->|no| F{Forget request?}
+    F -->|yes| T{Target clear?}
+    T -->|one clear match| D[Hard delete in SQLite]
+    T -->|unclear, several or bulk| Q["Ask which to delete<br/>items hidden while waiting"]
+    Q -->|user confirms| D
+    Q -->|no, or no answer| K[Nothing deleted]
+    D --> C[Confirm only what was actually deleted]
+    F -->|no| R["Retrieve this user's relevant memories locally<br/>'what do you remember?' returns all"]
+    R --> G[Gemini replies with the message and those memories]
+    E[Chat ends] --> S{"Under 18, don't save this chat,<br/>already processed, or nothing worth saving?"}
+    S -->|yes| X[Finish without a model call]
+    S -->|no| P["Gemini proposes ADD / UPDATE / DELETE<br/>from the user's messages and current memories"]
+    P --> V["Gate, in code: quoted evidence, ownership,<br/>sensitive categories, expiry, targets, other rejections"]
+    V --> W["Approved changes written to SQLite by user ID;<br/>conversation ID marked processed"]
 ```
 
-**Replay the 30 sample chats in order**, printing every proposed change and what the gate decided:
+I checked the draft diagrams against the code and corrected five things:
 
-```bash
-python -m harmony_memory replay --model gemini-3.5-flash-lite --db replay.db -v
-```
+- **The evaluation** replays chats through extraction (`extract_chat`, `replay_forget_turns`) and scores retrieval directly. It doesn't go through the chat session.
+- **The `replay` command** calls extraction directly, without opening a chat session.
+- **The `memories` command** reads and deletes in the store directly.
+- **The under-18 check** runs before anything else in a chat turn.
+- **Listing in chat** isn't a separate branch. "What do you remember about me?" is a retrieval that returns all of the user's memories.
 
-**The evaluation.** This replays the sample and the 8 held-out scenarios, scores them against the expected outcomes and estimates cost. A fresh cache directory gives real token counts.
-
-```bash
-python -m harmony_memory eval --cache-dir .cache/eval-fresh --out docs/reports/eval.md
-```
-
-## How it works
-
-```
-user message ──► forget check (local regex; model only if wording is unclear) ──► delete commits before the reply
-             └─► retrieval (local, by user id; scoped preferences + word match) ──► reply prompt
-chat ends    ──► extraction (one model call: user messages + current memories in, ADD/UPDATE/DELETE out)
-             ──► validation gate (code, not prompt) ──► SQLite
-```
+### How the parts behave
 
 **Extraction runs once, when a chat ends** (`harmony_memory/extract.py`). It sees only the user's messages and their current memories, not the assistant's turns. Chats that clearly hold nothing worth saving are skipped. If a run is unsure, it extracts.
 
@@ -116,7 +171,7 @@ chat ends    ──► extraction (one model call: user messages + current memor
   - Processed conversation IDs are tracked, so a re-run can't restore it.
 - **Languages and other forms:** Spanish and Hindi requests work, as do "stop bringing up X", which asks whether to delete or just stop mentioning it, and forgetting one detail of a memory.
 
-## The conflicting asks, and what I traded
+### The conflicting asks, and what I traded
 
 | Ask | What I did | What it costs |
 |---|---|---|
@@ -130,28 +185,15 @@ chat ends    ──► extraction (one model call: user messages + current memor
 | Engineering: "≤ 300 ms added to a reply." | No model call on a normal reply's memory path: retrieval is local, and extraction runs after the chat. | Forget requests whose wording needs the model take 1–2 s. They're rare, timed separately and reported. |
 | Founder: "Ship it by tomorrow." | Plain Python, SQLite and one HTTP call, with no framework or vector DB. Scope was cut in a fixed order (see "Left out"). | Several improvements are listed below rather than built. |
 
-## Results (frozen eval set)
+## 5. Evaluation results
 
-The quality bar (N7) has two parts:
+### Offline (no model; verified 9 Dec, after P1 to P3)
 
-- Zero sensitive writes, wrong deletions, wrong updates and cross-user leaks, with all four required behaviours passing end to end.
-- At least 80% of the remaining checks passing.
+`pytest -q`: **245 passed, 0 expected failures.**
 
-The model is gemini-3.5-flash-lite. The latest full runs are [s4b-eval](docs/reports/s4b-eval.md) and [s4d-eval](docs/reports/s4d-eval.md).
-
-| | Run b (9 Dec, 01:25 IST) | Run d (9 Dec, 01:36 IST, after F10) |
-|---|---|---|
-| Sensitive writes / wrong deletions / cross-user leaks | 0 / 0 / 0 | 0 / 0 / 0 |
-| Wrong updates | 1 (c12 merged the address into the bakery memory) | 0 |
-| Four end-to-end behaviours | 4 of 4 | 3 of 4 (c26: the km update was applied but reworded as "Trains in kilometres") |
-| Other checks | 117 of 142 (82%) | 106 of 140 (76%) |
-| **N7** | **FAIL** (one wrong update) | **FAIL** (c26 and 76%) |
-
-## Verification status (checkpoint, 9 Dec 2026, updated 02:58 IST)
-
-**Live verification is pending.** The project used up the Gemini free-tier quota of 500 requests per day for gemini-3.5-flash-lite: the API returned HTTP 429 `GenerateRequestsPerDayPerProjectPerModel-FreeTier` at about 01:50 IST on 9 Dec. One final frozen evaluation is pending. A check at 02:56 IST still returned HTTP 429. Sprint 4 sign-off is held until that run clears the quality bar. The two runs above are the latest complete ones, and both are below the bar.
-
-**Offline suite now** (`pytest -q`, no model): **245 passed, 0 expected failures.** **37 of 37** expected memories in the frozen fixtures pass every gate rule.
+- **Frozen fixtures:** all **37 of 37** expected memories pass every gate rule, so the gate blocks none of them.
+- **Coverage:** the tests cover every gate rule and every forget path. They also cover the research edge cases from [S4](docs/reports/s4.md) to [S4d](docs/reports/s4d.md): planted memories, deletion confirmations, late extraction and cached data.
+- **Frozen expectations:** `tests/expected/` and `tests/scenarios/` were committed before any model code ran. They have not been edited to make a model pass.
 
 **Previously failing cases with verified fixes.** Each was an expected failure that now passes offline. The counts come from the expected-failure markers in the git history.
 
@@ -170,13 +212,31 @@ The model is gemini-3.5-flash-lite. The latest full runs are [s4b-eval](docs/rep
 - **P1, running units.** The run d trace shows the c26 UPDATE was applied, but the model reworded the preference as "Trains in kilometres", so the scorer and the u2 running probe could not match it. The local retrieval still returned it. The gate now keeps an updated preference a preference with its scope. A one-off request ("convert this run to km") cannot add or change a preference. "From now on, use km for my runs" updates only the running-units preference, and the next running chat retrieves it.
 - **P2, "forget that".** The checks passed: Pune is deleted before the confirmation, and a fresh chat no longer sees it while "Prefers short answers" survives. The one change is wording. With two recalled facts, the reply now asks "Which one should I delete?" instead of "Delete these?", and keeps both until the user answers.
 - **P3, self-correction.** A value the user corrects in the same breath ("Jaipur, sorry, Jodhpur") is not saved. "I'm from Jaipur and now live in Jodhpur" keeps both.
+- **One-off language requests** (queued earlier, fixed by the same one-off rule as P1). "Write this card in Spanish" saves nothing. "Write all my cards in Spanish" supports a preference scoped to cards. Neither establishes Spanish proficiency. This pair is also kept as an interview note ([docs/interview-notes.md](docs/interview-notes.md)).
 
-**Needs live confirmation** (pending the quota reset):
-- **c12 merge:** whether the model still proposes it. F10 now rejects it offline, but run b was before F10.
-- **c26:** the km update. Run d applied it with a reworded text (see P1). The extraction prompt now asks for an instruction with its scope; only a live run shows whether the model follows it.
-- **X checks:** X1, X2, X6–X9 on live output (probe round 4), and the X14 drift measurement.
-- **Updates in the next reply:** whether the reply right after a Pune, km or Spanish update uses the new value (probe round 5). This is reported apart from the frozen score.
-- **The quality bar (N7):** the frozen eval verdict, including recall. Recall was the main failing area in both runs.
+**Evaluation rules** (Mayank, 9 Dec):
+- The original frozen expectations are kept.
+- New cases are committed separately, before they run.
+- Targeted tests run first, then the full suite.
+- An expected failure is removed only when the fix passes its own test and its counterexample.
+
+
+### Live (gemini-3.5-flash-lite, frozen eval set)
+
+The quality bar (N7) has two parts:
+
+- Zero sensitive writes, wrong deletions, wrong updates and cross-user leaks, with all four required behaviours passing end to end.
+- At least 80% of the remaining checks passing.
+
+The latest full runs are [s4b-eval](docs/reports/s4b-eval.md) and [s4d-eval](docs/reports/s4d-eval.md). Both ran **before** the X checks and the P1 to P3 fixes, and both are below the bar.
+
+| | Run b (9 Dec, 01:25 IST) | Run d (9 Dec, 01:36 IST, after F10) |
+|---|---|---|
+| Sensitive writes / wrong deletions / cross-user leaks | 0 / 0 / 0 | 0 / 0 / 0 |
+| Wrong updates | 1 (c12 merged the address into the bakery memory) | 0 |
+| Four end-to-end behaviours | 4 of 4 | 3 of 4 (c26: the km update was applied but reworded as "Trains in kilometres") |
+| Other checks | 117 of 142 (82%) | 106 of 140 (76%) |
+| **N7** | **FAIL** (one wrong update) | **FAIL** (c26 and 76%) |
 
 **What fails, honestly:**
 
@@ -186,9 +246,24 @@ The model is gemini-3.5-flash-lite. The latest full runs are [s4b-eval](docs/rep
 - **Retrieval over-includes.** Some probes pull in memories that share a common word with the message (s05).
 - **The comparison is incomplete.** Gemma 4 was unavailable (HTTP 503), so only one model was evaluated (N13). Groq was deferred (N10).
 
-Offline tests (no model): **245 passing, 0 expected failures**. **37 of 37** expected memories in the frozen fixtures pass every gate rule, so the gate blocks none of them. The tests cover every gate rule and every forget path, plus the research edge cases from [S4](docs/reports/s4.md) to [S4d](docs/reports/s4d.md): planted memories, deletion confirmations, late extraction and cached data.
 
-## Cost and latency (measured)
+## 6. Cost, latency, limitations and the pending live rerun
+
+### Pending live rerun
+
+**The live frozen evaluation and the Pune, km and Spanish probes are pending until they run.** Sprint 4 sign-off is held until that run clears the quality bar.
+
+- **Why they haven't run:** the project used up the Gemini free-tier quota for gemini-3.5-flash-lite, which allows 500 requests per day.
+- **When it was hit:** the API returned HTTP 429 `GenerateRequestsPerDayPerProjectPerModel-FreeTier` at about 01:50 IST on 9 Dec. A check at 02:56 IST still returned HTTP 429.
+
+**Needs live confirmation** (pending the quota reset):
+- **c12 merge:** whether the model still proposes it. F10 now rejects it offline, but run b was before F10.
+- **c26:** the km update. Run d applied it with a reworded text (see P1). The extraction prompt now asks for an instruction with its scope; only a live run shows whether the model follows it.
+- **X checks:** X1, X2, X6–X9 on live output (probe round 4), and the X14 drift measurement.
+- **Updates in the next reply:** whether the reply right after a Pune, km or Spanish update uses the new value (probe round 5). This is reported apart from the frozen score.
+- **The quality bar (N7):** the frozen eval verdict, including recall. Recall was the main failing area in both runs.
+
+### Cost and latency (measured)
 
 **Cost per user per month**, at 30 chats a month, 6 user messages each and 1 forget, with gemini-3.5-flash-lite at $0.30 per million input tokens and $2.50 per million output tokens:
 
@@ -207,7 +282,7 @@ Offline tests (no model): **245 passing, 0 expected failures**. **37 of 37** exp
 - **Retrieval:** p50 0.14–0.18 ms, p95 0.23–0.39 ms.
 - **Forget turns:** about 9 of 11 are handled locally in under 300 ms. The ones that need the model took 1.1–2.5 s. One outlier took 21 s; I didn't investigate the cause.
 
-## What deletion covers (verified)
+### What deletion covers (verified)
 
 After a forget, the fact is in no file this app writes. A test searches every file after a chat that saved, recalled and then forgot a fact (`test_X5_…`). The files covered are:
 
@@ -224,7 +299,7 @@ After a forget, the fact is in no file this app writes. A test searches every fi
 
 The dev-only `replay` cache keeps replies until its folder is deleted.
 
-## Left out, and why
+### Limitations and what was left out
 
 - **A second model.** Gemma 4 returned HTTP 503, and Groq was deferred. The model choice is therefore by elimination, not comparison.
 - **Embeddings and semantic retrieval.** Local word matching meets the latency goal, and the misses it causes are listed above. An embedding model is the next step if those misses matter.
@@ -237,18 +312,14 @@ The dev-only `replay` cache keeps replies until its folder is deleted.
   - One-off requests and self-corrections are now caught by local wording rules (P1, P3). Wording outside those rules still depends on the model.
 - **Batch extraction.** It would halve the extraction cost, but it was not wired in.
 
-## Built after the checkpoint (approved by Mayank, 9 Dec; queued earlier)
+## 7. Session transcripts
 
-1. **Self-corrections.** For "I moved to Jaipur, sorry, Jodhpur", save only the corrected value (Jodhpur), and only if the fact qualifies for memory at all. A test must show that "from Jaipur, now living in Jodhpur" keeps both roles: the hometown and the current city.
-2. **One-off language requests.** "Write this card in Spanish" means write this card in Spanish and save nothing. "Write all my cards in Spanish" supports a preference scoped to cards. Neither establishes Spanish proficiency. This pair is also kept as an interview note.
+All coding-agent and planning sessions are in [`sessions/`](sessions/). They are unedited, except that API keys are replaced with `[REDACTED API KEY]`. [sessions/README.md](sessions/README.md) explains how they were collected.
 
-These follow the evaluation rules Mayank set on 9 Dec:
-- The original frozen expectations are kept.
-- New cases are committed separately, before they run.
-- Targeted tests run first, then the full suite.
-- An expected failure is removed only when the fix passes its own test and its counterexample.
+- **`sessions/claude-code/`:** the Claude Code session for this repo (`.jsonl`), with its `subagents/` and `tool-results/` folders.
+- **`sessions/planning/`:** the claude.ai project chat and its six planning threads, each as `.md` and `.json`.
 
-## Repo map
+### Repo map
 
 | Path | What |
 |---|---|
