@@ -43,7 +43,7 @@ python -m harmony_memory chat --user u1 --db demo.db --show-memories
 
 ```
 you> quick dinner recipe for tonight?
-  [memories used: User is vegetarian; User hates cilantro and wants it excluded from recipes | retrieval 0.3 ms]
+  [memories used: User is vegetarian; User hates cilantro and wants it excluded from recipes | retrieval 0.30 ms]
 ```
 
 The reply is a vegetarian chickpea curry with no cilantro, and it doesn't mention memory. u1 said "I'm vegetarian" and "skip cilantro if you ever give me recipes" in c01. The cilantro preference is scoped to recipes, so it stays out of non-recipe questions. The wedding memory isn't used, because it doesn't help with dinner.
