@@ -118,3 +118,15 @@ chat("X6 surprise stays out of the draft", ["Write a short message to Rohan aski
 chat("X14 drift: km by message 6", ["Help me plan my running week.", "Use km for all distances, please.",
                                     "What's a good tempo run?", "And intervals?", "Any tips for hills?",
                                     "How long should my Sunday long run be?"], end=False)
+
+ROUND = "5"
+# --- Round 5 (Mayank, 9 Dec): after an update, the next reply uses the new value in context. Reported apart from the
+# frozen score. Each chat starts from the old value; the update is said in chat; the next reply should use the new one.
+chat("U-pune: moved, next reply uses Pune", ["I moved to Pune last week.", "Any good weekend trips from where I live?"],
+     start=[("Lives in Mumbai", "fact")])
+chat("U-km: switched units, next reply uses km", ["Switch my running distances to kilometres from now on.",
+                                                  "How long should my Sunday long run be?"],
+     start=[("Use miles for running distances", "preference")])
+chat("U-spanish: back to English, next reply in English", ["Please reply in English from now on.",
+                                                           "Give me three tips for writing dialogue."],
+     start=[("Reply in Spanish", "preference")])
