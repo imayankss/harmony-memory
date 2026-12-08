@@ -3,6 +3,7 @@ import uuid
 from datetime import datetime
 
 from .extract import extract_chat
+from .forget import ForgetHandler
 from .retrieve import retrieve
 
 REPLY_PROMPT = """You are a helpful assistant. Today is {today}.
@@ -36,8 +37,9 @@ def format_memories(memories):
 
 
 class ChatSession:
-    def __init__(self, store, provider, user_id, started_at=None):
+    def __init__(self, store, provider, user_id, started_at=None, timing_log=None):
         self.store, self.provider, self.user_id = store, provider, user_id
+        self.forget = ForgetHandler(store, user_id, provider, timing_log)
         self.started_at = started_at or datetime.now().astimezone()
         self.conversation_id = f"chat-{uuid.uuid4().hex[:8]}"
         self.messages, self.retrieval_ms, self.last_memories = [], [], []
@@ -45,7 +47,13 @@ class ChatSession:
     def turn(self, text, now=None):
         now = now or datetime.now().astimezone()
         self.messages.append({"role": "user", "content": text})
-        memories, ms = retrieve(self.store, self.user_id, text, now.date())
+        # Forget requests are handled before the reply, locally where possible; the delete commits first (D7, D9).
+        forget_reply = self.forget.handle(text)
+        if forget_reply is not None:
+            self.last_memories = []
+            self.messages.append({"role": "assistant", "content": forget_reply})
+            return forget_reply
+        memories, ms = retrieve(self.store, self.user_id, text, now.date(), hidden=self.forget.hidden_ids)
         self.retrieval_ms.append(ms)
         self.last_memories = memories
         history = "\n".join(f"{m['role'].upper()}: {m['content']}" for m in self.messages)
@@ -58,4 +66,4 @@ class ChatSession:
         """End of chat: run extraction once (A3)."""
         conversation = {"conversation_id": self.conversation_id, "user_id": self.user_id,
                         "started_at": self.started_at.isoformat(), "messages": self.messages}
-        return extract_chat(self.store, self.provider, conversation, self.user_id)
+        return extract_chat(self.store, self.provider, conversation, self.user_id, forget=self.forget)

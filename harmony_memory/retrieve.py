@@ -51,11 +51,11 @@ def scope_topic(scope):
     return SCOPE_ALIASES.get(s) or next((t for t, vocab in TOPIC_WORDS.items() if words(s) & vocab), None)
 
 
-def retrieve(store, user_id, message, today: date):
-    """Return (memories to put in the reply prompt, elapsed ms)."""
+def retrieve(store, user_id, message, today: date, hidden=()):
+    """Return (memories to put in the reply prompt, elapsed ms). hidden: ids waiting on "Delete these?" (D7)."""
     started = time.perf_counter()
     store.purge_expired(user_id, today)
-    memories = store.list(user_id)
+    memories = [m for m in store.list(user_id) if m["id"] not in hidden]
     if REMEMBER_ALL.search(message):
         return memories, (time.perf_counter() - started) * 1000
     msg_topics = topics(message)

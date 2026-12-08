@@ -4,7 +4,7 @@ import json
 import sys
 
 from .chat import ChatSession
-from .extract import extract_chat
+from .extract import extract_chat, replay_forget_turns
 from .provider import MODELS, GeminiProvider, ProviderError
 from .store import Store
 
@@ -16,7 +16,9 @@ def replay(args):
         # The app's user ID; in the sample file it is the account the chat was logged under.
         user_id = chat["user_id"]
         try:
-            report = extract_chat(store, provider, chat, user_id)
+            forget = None if store.is_processed(user_id, chat["conversation_id"]) else \
+                replay_forget_turns(store, provider, chat, user_id)
+            report = extract_chat(store, provider, chat, user_id, forget=forget)
         except ProviderError as e:
             sys.exit(f"{chat['conversation_id']}: {e}")
         print(f"{chat['conversation_id']} {user_id}: {report['status']}, {report['applied']} applied")
@@ -32,7 +34,8 @@ def replay(args):
 
 
 def chat(args):
-    session = ChatSession(Store(args.db), GeminiProvider(args.model), args.user)
+    session = ChatSession(Store(args.db), GeminiProvider(args.model), args.user,
+                          timing_log=".cache/forget_timing.jsonl")
     print(f"Chat as {args.user}. Type /end (or Ctrl-D) to end the chat and save memories.")
     while True:
         try:
@@ -60,6 +63,19 @@ def chat(args):
             print(f"  {decision:7} {str(op.get('op')):9} {op.get('text') or op.get('id')}  [{reason}]")
 
 
+def memories(args):
+    store = Store(args.db)
+    if args.action == "list":
+        rows = store.list(args.user)
+        for m in rows:
+            extra = "".join(f" {k}={m[k]}" for k in ("scope", "expires_at") if m[k])
+            print(f"{m['id']}  [{m['kind']}{extra}] {m['text']}")
+        print(f"({len(rows)} memories)")
+    else:
+        # Scoped to the user: an ID that belongs to someone else is "not found" (A5).
+        print("deleted" if args.id and store.delete(args.user, args.id) else "not found")
+
+
 def main():
     p = argparse.ArgumentParser(prog="harmony_memory")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -73,8 +89,13 @@ def main():
     c.add_argument("--model", choices=list(MODELS), default="gemini-3.5-flash-lite")
     c.add_argument("--db", default="memory.db")
     c.add_argument("--show-memories", action="store_true", help="print the memories used for each reply")
+    m = sub.add_parser("memories", help="list or delete a user's memories")
+    m.add_argument("action", choices=["list", "delete"])
+    m.add_argument("id", nargs="?", help="memory ID, for delete")
+    m.add_argument("--user", required=True, help="the app's user ID")
+    m.add_argument("--db", default="memory.db")
     args = p.parse_args()
-    {"replay": replay, "chat": chat}[args.cmd](args)
+    {"replay": replay, "chat": chat, "memories": memories}[args.cmd](args)
 
 
 if __name__ == "__main__":

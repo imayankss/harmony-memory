@@ -87,7 +87,18 @@ def build_prompt(memories, user_messages, started_at: datetime):
                          tz=f"{tz[:3]}:{tz[3:]}" if tz else "+00:00", memories=mem, messages=msgs)
 
 
-def extract_chat(store, provider, conversation, user_id):
+def replay_forget_turns(store, provider, conversation, user_id):
+    """Replay: send each user message through the forget handler in order, as a live chat would (D7)."""
+    from .forget import ForgetHandler
+
+    handler = ForgetHandler(store, user_id, provider)
+    for m in conversation["messages"]:
+        if m["role"] == "user":
+            handler.handle(m["content"])
+    return handler
+
+
+def extract_chat(store, provider, conversation, user_id, forget=None):
     """Run extraction for one finished chat. user_id comes from the app, never from the chat or the model.
 
     Returns a report: {"status": ..., "decisions": [(op, decision, reason)], "applied": n}.
@@ -99,8 +110,13 @@ def extract_chat(store, provider, conversation, user_id):
     started = datetime.fromisoformat(conversation["started_at"])
     user_msgs = [m["content"] for m in conversation["messages"] if m["role"] == "user"]
     store.purge_expired(user_id, started.date())
+    blocked_texts = []
+    if forget:
+        # N5: messages tied to a forget, and the forget turns themselves, never reach the extractor or the quote check.
+        user_msgs = [m for i, m in enumerate(user_msgs) if i not in forget.blocked_msg_idx]
+        blocked_texts = forget.blocked_texts
 
-    skip = should_skip(user_msgs)
+    skip = "skipped: user asked not to save this chat" if forget and forget.skip_chat else should_skip(user_msgs)
     if skip:
         status, ops = skip, []
     else:
@@ -116,6 +132,9 @@ def extract_chat(store, provider, conversation, user_id):
     now = started.isoformat()
     for op in ops:
         decision, reason, fields = gate.check(op, user_id, user_msgs, store, started.date())
+        if decision == "accept" and str(op.get("op")).upper() in ("ADD", "UPDATE") and \
+                any(gate.shares_a_word(fields["text"], b) for b in blocked_texts):
+            decision, reason = "reject", "forgotten in this chat (N5)"
         decisions.append((op, decision, reason))
         if decision != "accept" or fields is None:
             continue
