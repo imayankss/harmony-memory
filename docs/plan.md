@@ -102,6 +102,7 @@ Tasks
 - Cost per N8 with the usage assumption and the two sensitivity lines.
 - Choose the cheapest model that passes N7.
 - Report measured cost next to missed memories and wrong updates; count a cost saving (N11) only if that run still passes N7 (Mayank, 8 Dec).
+- Evaluate Gemini 3.5 Flash-Lite against the quality (N7) and cost (N8) targets, and state clearly that the model comparison is incomplete because Gemma 4 was unavailable (N13).
 
 Verify
 - One command prints the report for both models; failures stay visible.
