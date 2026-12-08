@@ -28,6 +28,8 @@ Build a small, testable memory layer for a chat assistant that extracts memories
 | N6 | **Tests.** Expected outcomes are committed before either model runs. Identical cases for both models. Wrong deletions and cross-user leaks are reported separately. |
 | N7 | **Quality bar.** Zero observed sensitive writes, wrong deletions and cross-user leaks. Each of the four required behaviours (learn, use in a new chat, see and delete incl. "forget that", update on change) passes an end-to-end test. At least 80% of the remaining checks pass; counts are reported. |
 | N8 | **Cost.** Assume 30 chats and 1 forget per user per month. Count extraction input and output tokens, memory tokens added to each reply, and incremental local compute and storage. Use measured retries when available, otherwise a 10% retry allowance labelled as an assumption. Show how more replies per chat or a pricier assistant model change the cost. Pick the cheapest model that passes N7. |
+| N9 | **Smoke test model** (8 Dec, after S0): the S0 smoke test calls `gemini-3.5-flash-lite`. Whether it also replaces Gemini 2.5 Flash-Lite in the A2 comparison is not yet decided. |
+| N10 | **Groq deferred** (8 Dec): not in the comparison; named in the README as a possible next step. |
 | Schedule | Drop the persistent source-conversation column; keep the write-time evidence check. Policy checks run in S1, before the first persistent memory write. Keep expiry and all 8 held-out scenarios. If time runs short, trim sprint ceremony and optional retrieval tuning first. Ask Mayank before reducing test coverage. |
 
 ## Time budget

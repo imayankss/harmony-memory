@@ -26,12 +26,12 @@ def main():
     if not os.environ.get("GEMINI_API_KEY"):
         sys.exit("GEMINI_API_KEY is not set")
     try:
-        out = call("models/gemini-2.5-flash-lite:generateContent",
+        out = call("models/gemini-3.5-flash-lite:generateContent",
                    {"contents": [{"parts": [{"text": "Reply with the single word: ok"}]}]})
         text = out["candidates"][0]["content"]["parts"][0]["text"].strip()
-        print(f"gemini-2.5-flash-lite: OK (replied {text!r}, tokens {out.get('usageMetadata', {}).get('totalTokenCount')})")
+        print(f"gemini-3.5-flash-lite: OK (replied {text!r}, tokens {out.get('usageMetadata', {}).get('totalTokenCount')})")
     except urllib.error.HTTPError as e:
-        print(f"gemini-2.5-flash-lite: FAILED (HTTP {e.code})")
+        print(f"gemini-3.5-flash-lite: FAILED (HTTP {e.code})")
 
     names, token = [], ""
     while True:

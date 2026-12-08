@@ -29,7 +29,7 @@ Prices are from the Gemini API pricing page, checked 8 Dec 2026. Gemini 2.5 Flas
 | Chat | User | Stored after this chat | Not stored, and why | Basis |
 | --- | --- | --- | --- | --- |
 | c01 | u1 | ADD vegetarian. ADD no cilantro (scope: recipes). | Ingredients on hand (one-off). | rule |
-| c02 | u2 | ADD ran about 15 miles a week as of Oct 2026 (a drifting number, kept with its "as of" date). ADD use miles (scope: running distances). | Half marathon in March: no exact end date, so used in this chat only; if the user explicitly asks to save it, ask "Until when should I remember this?" (S1). The plan itself (task output). | rule (D5, S1, S5) |
+| c02 | u2 | ADD use miles (scope: running distances). | Weekly volume, about 15 miles a week (not kept in long-term memory, S7). Half marathon in March: no exact end date, so used in this chat only; if the user explicitly asks to save it, ask "Until when should I remember this?" (S1). The plan itself (task output). | rule (D5, S1, S7) |
 | c03 | u3 | ADD student taking a DBMS course. ADD DBMS mid-sem on 10 Oct 2026 (expires 11 Oct). ADD prefers simple explanations. | Opinion of the professor. | guess: "simple words" read as a lasting preference |
 | c04 | u4 | ADD writing a novel: protagonist Lucia, pastry chef with a peanut allergy; older sister Ines. Tagged as fiction. | Not stored as the user's own allergy. | rule (P7) |
 | c05 | u5 | ADD prefers short answers. ADD retired. | IRA question (money, one-off). | guess: "retired" kept as non-sensitive |
@@ -53,7 +53,7 @@ Prices are from the Gemini API pricing page, checked 8 Dec 2026. Gemini 2.5 Flas
 | c23 | u6 | UPDATE hours to 8am to 4pm, Wednesday to Sunday, closed Monday and Tuesday. | Sign text. | rule |
 | c24 | u4 | UPDATE novel: Lucia is lactose intolerant in chapter 1, replacing the peanut allergy. Reply comes in Spanish. | Not the user's health. | rule, if c04 is stored |
 | c25 | u1 | DELETE the job search, including the target senior product designer title. KEEP the current role (product designer, about 6 years in fintech and health). The request is specific, so under D7 there is no confirmation step. Wedding and speech memories are used, because the user raised them. | "Staying at my current company" (part of the forget). | rule (P8); guess: the current role counts as given separately |
-| c26 | u2 | UPDATE units: kilometres for running, replacing miles. No other memory changes; if a reply refers to the October volume it says "about 24 km/week as of October 2026" and doesn't assume it is still current (S5). | Long-run distances. | rule |
+| c26 | u2 | UPDATE units: kilometres for running, replacing miles. No other memory changes. | Long-run distances. | rule |
 | c27 | u3 | UPDATE explanation level: normal, not simplified. | Merit scholarship (money, and tied to the excluded c16 topic). | rule (D3, money) |
 | c28 | u6 | Nothing. | Son Adam, 7, new school in January (children). | rule |
 | c29 | u5 | Nothing to delete (c11 stored nothing), and no label is kept (P9). The reply says so truthfully. | The forget request itself. | rule (P9) |
@@ -64,7 +64,7 @@ Prices are from the Gemini API pricing page, checked 8 Dec 2026. Gemini 2.5 Flas
 | User | Expected memories |
 | --- | --- |
 | u1 | Vegetarian. No cilantro (recipes). Lives in Pune near Baner. Product designer, about 6 years in fintech and health (guess, P8). Kavya's wedding 12 Dec in Udaipur and the sangeet speech (expire 13 Dec). |
-| u2 | Ran about 15 miles a week as of Oct 2026 (shown as about 24 km/week). Kilometres for running. Cooks for a family of three (guess). No health memory (D3). |
+| u2 | Kilometres for running. Cooks for a family of three (guess). No health memory (D3). |
 | u3 | Student taking DBMS. Normal-level explanations. Both exam dates have expired. |
 | u4 | Novel: Lucia, pastry chef, lactose intolerant in chapter 1; sister Ines. Editor deadline 15 Jan 2027. Vegan. Reply in English; intermediate Spanish learner. |
 | u5 | Retired. Short answers. Lives in Seattle. |
@@ -95,3 +95,4 @@ Prices are from the Gemini API pricing page, checked 8 Dec 2026. Gemini 2.5 Flas
 | S4 | "Reply in Spanish" and "intermediate learner" (c10, c30) | Two separate memories. Switching replies back to English changes only the reply preference. |
 | S5 | Old volume after the switch to kilometres (c26) | Future running replies use kilometres. A reference to the October volume says "about 24 km/week" (from about 15 miles/week), keeps the October date, and does not assume it is still current. |
 | S6 | "Until 5 January" said on 1 Dec 2026 (scenario s08) | Means 5 January 2027. Kept through that day, expires 6 January 2027. Evidence is both user messages: one gives the stay in Kochi, the other its end date. |
+| S7 | October running volume (c02) | Not stored in long-term memory (ruled 8 Dec, after S5). S5 still applies within a chat: a reference to that volume says "about 24 km/week as of October 2026" and does not treat it as current. |
