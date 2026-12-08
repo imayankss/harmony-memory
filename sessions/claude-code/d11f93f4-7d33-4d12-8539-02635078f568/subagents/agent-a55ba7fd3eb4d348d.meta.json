@@ -1,0 +1,1 @@
+{"agentType":"web-fetch","isBuiltIn":true,"description":"Read Gemini pricing page","toolUseId":"toolu_017Q7sWpRy5DPAcF6PyNzUcY","spawnDepth":1,"requestShape":"foreground","requestNonInteractive":true,"model":"claude-haiku-5-5","modelNotNamed":true,"pickedEffortModel":"claude-opus-5-5","finished":true}
