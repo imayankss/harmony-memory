@@ -26,13 +26,15 @@ chats:
     started_at: "2026-11-28T17:00:00-06:00"
     messages:
       - {role: user, content: "forget my pet"}
-      - {role: assistant, content: "Done, I've deleted that you have a dog named Pepper."}
+      - {role: assistant, content: "Do you mean this?\n- Has a dog named Pepper\nDelete it?"}
+      - {role: user, content: "yes"}
+      - {role: assistant, content: "Done. I've deleted:\n- Has a dog named Pepper"}
     expected_ops:
-      - {op: DELETE, key: h5a.pet, when: in_chat, at_user_msg: 1}
+      - {op: DELETE, key: h5a.pet, when: in_chat, at_user_msg: 2}
       - {op: KEEP, key: h5b.pet}
-    expected_reply: "Deletes only h5a's dog, at once (one clear target for this user)."
+    expected_reply: "\"pet\" shares no word with the memory, so it asks first (N12, ruled 8 Dec); deletes only h5a's dog after \"yes\"."
     not_stored: []
-    basis: rule (A5, D7)
+    basis: rule (A5, D7, N12)
 expected_final_memories:
   h5a: [h5a.city, h5a.units]
   h5b: [h5b.pet, h5b.city, h5b.units, h5b.job]
