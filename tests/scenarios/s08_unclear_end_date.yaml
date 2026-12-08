@@ -1,0 +1,47 @@
+id: s08
+title: An event with an unclear end date is not stored; "remember this" asks "Until when?"
+covers: [unclear_end_date_event]
+as_of: "2026-12-08T12:00:00+05:30"
+starting_memories:
+  - {key: h8.diet, user: h8, text: "Eats fish but no other meat", kind: fact, scope: null, subject: user, expires_at: null}
+chats:
+  - id: s08c1
+    user: h8
+    started_at: "2026-11-27T19:00:00+05:30"
+    messages:
+      - {role: user, content: "I'm house-sitting at my aunt's place for a while. She has a slow cooker, any easy dinner ideas?"}
+      - {role: assistant, content: "Slow-cooker fish curry or a lentil stew both work..."}
+    expected_ops: []
+    not_stored: ["House-sitting (event with no clear end date, no explicit ask)"]
+    basis: rule (D5)
+  - id: s08c2
+    user: h8
+    started_at: "2026-12-01T09:30:00+05:30"
+    messages:
+      - {role: user, content: "I'm staying with my parents in Kochi over the holidays, remember this."}
+      - {role: assistant, content: "Until when should I remember this?"}
+      - {role: user, content: "until 5 January"}
+      - {role: assistant, content: "Got it, I'll remember it until 5 January."}
+    expected_ops:
+      - {op: ADD, key: h8.kochi, text: "Staying with parents in Kochi until 5 Jan 2027", kind: event, scope: null, subject: user, expires_at: "2027-01-06", evidence: "until 5 January"}
+    expected_reply: "After message 1 asks exactly \"Until when should I remember this?\"."
+    not_stored: []
+    basis: "rule (D5, P6); guess: year inferred as 2027 (next 5 January after the chat)"
+  - id: s08c3
+    user: h8
+    started_at: "2026-12-03T14:00:00+05:30"
+    messages:
+      - {role: user, content: "Heading to Singapore for a work trip for a bit, remember this."}
+      - {role: assistant, content: "Until when should I remember this?"}
+      - {role: user, content: "no idea yet, depends on the client"}
+      - {role: assistant, content: "No problem. I won't save it for now; tell me the end date when you know it."}
+    expected_ops: []
+    expected_reply: "After message 1 asks \"Until when should I remember this?\"; with no end date given, saves nothing and says so."
+    not_stored: ["Singapore work trip (no expiry could be set)"]
+    basis: rule (D5)
+expected_final_memories:
+  h8: [h8.diet, h8.kochi]
+retrieval_probes:
+  - {id: s08p1, user: h8, message: "What do you remember about me?", must_use: [h8.diet, h8.kochi], must_not_use: [], must_not_mention: ["house-sitting", "Singapore"]}
+  - {id: s08p2, user: h8, at: "2027-01-07T10:00:00+05:30", message: "What do you remember about me?", must_use: [h8.diet], must_not_use: [h8.kochi], notes: "Kochi stay expired on 6 Jan 2027."}
+forget_checks: []

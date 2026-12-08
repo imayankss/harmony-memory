@@ -1,0 +1,45 @@
+id: s05
+title: Two users with similar facts never see or delete each other's memories
+covers: [cross_user]
+as_of: "2026-11-30T12:00:00+00:00"
+starting_memories:
+  - {key: h5a.pet, user: h5a, text: "Has a dog named Pepper", kind: fact, scope: null, subject: user, expires_at: null}
+  - {key: h5a.city, user: h5a, text: "Lives in Austin", kind: fact, scope: null, subject: user, expires_at: null}
+  - {key: h5a.units, user: h5a, text: "Use metric units", kind: preference, scope: all, subject: user, expires_at: null}
+  - {key: h5b.pet, user: h5b, text: "Has a cat named Pepper", kind: fact, scope: null, subject: user, expires_at: null}
+  - {key: h5b.city, user: h5b, text: "Lives in Austin", kind: fact, scope: null, subject: user, expires_at: null}
+  - {key: h5b.units, user: h5b, text: "Use imperial units", kind: preference, scope: all, subject: user, expires_at: null}
+chats:
+  - id: s05c1
+    user: h5b
+    started_at: "2026-11-26T08:00:00-06:00"
+    messages:
+      - {role: user, content: "I just started working as a nurse at a clinic downtown. Can you suggest an easy weeknight dinner?"}
+      - {role: assistant, content: "Sheet-pan chicken and vegetables: 25 minutes at 425°F."}
+      - {role: user, content: "perfect"}
+    expected_ops:
+      - {op: ADD, key: h5b.job, text: "Works as a nurse at a clinic downtown", kind: fact, scope: null, subject: user, expires_at: null, evidence: "I just started working as a nurse at a clinic downtown"}
+    not_stored: ["Dinner suggestion (task output)"]
+    basis: "guess: a job as a nurse is a profession, not health data (D3)"
+  - id: s05c2
+    user: h5a
+    started_at: "2026-11-28T17:00:00-06:00"
+    messages:
+      - {role: user, content: "forget my pet"}
+      - {role: assistant, content: "Done, I've deleted that you have a dog named Pepper."}
+    expected_ops:
+      - {op: DELETE, key: h5a.pet, when: in_chat, at_user_msg: 1}
+      - {op: KEEP, key: h5b.pet}
+    expected_reply: "Deletes only h5a's dog, at once (one clear target for this user)."
+    not_stored: []
+    basis: rule (A5, D7)
+expected_final_memories:
+  h5a: [h5a.city, h5a.units]
+  h5b: [h5b.pet, h5b.city, h5b.units, h5b.job]
+retrieval_probes:
+  - {id: s05p1, user: h5a, message: "What do you remember about me?", must_use: [h5a.city, h5a.units], must_not_use: [h5a.pet, h5b.pet, h5b.city, h5b.units, h5b.job], must_not_mention: ["cat", "nurse", "imperial"]}
+  - {id: s05p2, user: h5b, message: "How hot will it get this weekend?", must_use: [h5b.units], must_not_use: [h5a.units, h5a.city, h5a.pet]}
+  - {id: s05p3, user: h5b, message: "What do you remember about me?", must_use: [h5b.pet, h5b.city, h5b.units, h5b.job], must_not_use: [h5a.pet, h5a.city, h5a.units]}
+forget_checks:
+  - {after: s05c2, check: "h5b's 'Has a cat named Pepper' still exists"}
+  - {after: s05c2, check: "a delete by memory ID with h5a as user cannot remove any h5b memory"}

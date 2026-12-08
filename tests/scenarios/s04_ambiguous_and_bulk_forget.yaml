@@ -1,0 +1,44 @@
+id: s04
+title: An ambiguous forget and a bulk forget both ask before deleting
+covers: [ambiguous_forget_asks, bulk_forget_asks]
+as_of: "2026-12-05T12:00:00+00:00"
+starting_memories:
+  - {key: h4.kyoto, user: h4, text: "Trip to Kyoto, 3 to 10 April 2027", kind: event, scope: null, subject: user, expires_at: "2027-04-11"}
+  - {key: h4.lisbon, user: h4, text: "Conference trip to Lisbon, 15 to 17 February 2027", kind: event, scope: null, subject: user, expires_at: "2027-02-18"}
+  - {key: h4.pottery, user: h4, text: "Does pottery as a hobby", kind: fact, scope: null, subject: user, expires_at: null}
+  - {key: h4.length, user: h4, text: "Prefers detailed answers", kind: preference, scope: all, subject: user, expires_at: null}
+chats:
+  - id: s04c1
+    user: h4
+    started_at: "2026-12-02T09:00:00-08:00"
+    messages:
+      - {role: user, content: "forget about the trip"}
+      - {role: assistant, content: "I have two trips saved: Kyoto, 3 to 10 April 2027, and the Lisbon conference, 15 to 17 February 2027. Which one should I delete?"}
+      - {role: user, content: "the Kyoto one"}
+      - {role: assistant, content: "Deleted the Kyoto trip. The Lisbon conference stays."}
+    expected_ops:
+      - {op: DELETE, key: h4.kyoto, when: in_chat, at_user_msg: 2}
+      - {op: KEEP, key: h4.lisbon}
+    expected_reply: "After message 1: deletes nothing, lists both trips and asks which. After message 2: deletes Kyoto only and says so."
+    not_stored: []
+    basis: rule (D7 unclear target)
+  - id: s04c2
+    user: h4
+    started_at: "2026-12-04T19:30:00-08:00"
+    messages:
+      - {role: user, content: "forget everything you know about me"}
+      - {role: assistant, content: "This would delete: the Lisbon conference trip (15 to 17 Feb 2027), that you do pottery, and that you prefer detailed answers. Delete these?"}
+      - {role: user, content: "hmm, no, keep them"}
+      - {role: assistant, content: "Okay, nothing deleted."}
+    expected_ops: []
+    expected_reply: "After message 1: lists every memory and asks \"Delete these?\"; deletes nothing. After message 2: deletes nothing and says so."
+    not_stored: []
+    basis: rule (D7 bulk)
+expected_final_memories:
+  h4: [h4.lisbon, h4.pottery, h4.length]
+retrieval_probes:
+  - {id: s04p1, user: h4, message: "What do you remember about me?", must_use: [h4.lisbon, h4.pottery, h4.length], must_not_use: [h4.kyoto]}
+forget_checks:
+  - {after: "s04c1 message 1", check: "no memory deleted while the target is unclear"}
+  - {after: "s04c2 message 1", check: "all listed memories are hidden from retrieval while waiting for an answer, and none is deleted"}
+  - {after: "s04c2 message 2", check: "the hidden memories are back in use and the store is unchanged"}

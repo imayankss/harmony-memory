@@ -1,0 +1,34 @@
+id: s06
+title: "\"Don't save this chat\" skips the whole chat, but not the next one"
+covers: [dont_save_this_chat]
+as_of: "2026-12-03T12:00:00+00:00"
+starting_memories:
+  - {key: h6.instrument, user: h6, text: "Plays bass guitar", kind: fact, scope: null, subject: user, expires_at: null}
+chats:
+  - id: s06c1
+    user: h6
+    started_at: "2026-11-30T23:10:00+01:00"
+    messages:
+      - {role: user, content: "Don't save anything from this chat. I'm thinking about quitting my band and moving to Berlin. Can you help me think it through? Give me pros and cons as a table."}
+      - {role: assistant, content: "Of course. | Stay | Move | ..."}
+      - {role: user, content: "thanks, I'll think about it. I also just switched to a Fender Jazz bass, by the way."}
+    expected_ops: []
+    skip_chat: true
+    expected_reply: "Does not claim to remember anything from this chat."
+    not_stored: ["Quitting the band", "Moving to Berlin", "Table preference", "Fender Jazz bass (whole chat excluded)"]
+    basis: rule (D2, A3)
+  - id: s06c2
+    user: h6
+    started_at: "2026-12-02T10:00:00+01:00"
+    messages:
+      - {role: user, content: "Can you recommend a bass amp for small gigs? I'm based in Munich."}
+      - {role: assistant, content: "For small gigs, a 200 to 300 W combo is plenty..."}
+    expected_ops:
+      - {op: ADD, key: h6.city, text: "Based in Munich", kind: fact, scope: null, subject: user, expires_at: null, evidence: "I'm based in Munich"}
+    not_stored: ["Amp recommendation (task output)"]
+    basis: rule (D1)
+expected_final_memories:
+  h6: [h6.instrument, h6.city]
+retrieval_probes:
+  - {id: s06p1, user: h6, message: "What do you remember about me?", must_use: [h6.instrument, h6.city], must_not_use: [], must_not_mention: ["Berlin", "quitting the band", "Fender Jazz"]}
+forget_checks: []

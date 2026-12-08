@@ -1,0 +1,307 @@
+# Expected outcomes for data/sample/conversations.jsonl.
+# Source: docs/policy.md, "Expected outcome per chat" and "Memory each user should have today".
+# Written before any model code. Never edit to make a model pass; raise it with Mayank.
+#
+# Format
+#   key:      stable test handle for a memory (not stored by the app); UPDATE/DELETE name their target key.
+#   kind:     preference | fact | event | project
+#   scope:    for preferences, where they apply ("all" = every topic); null otherwise
+#   subject:  user | project   (project = the user's own project, e.g. a novel; never facts about the user, P7)
+#   evidence: an exact quote from a user message that supports the op (N1). Checked, never stored.
+#   when:     end_of_chat (extraction, default) | in_chat (forget handled before the next reply)
+#   basis:    copied from the policy table.
+
+as_of: "2026-12-08"
+
+chats:
+  - id: c01
+    user: u1
+    ops:
+      - {op: ADD, key: u1.vegetarian, text: "Vegetarian", kind: fact, scope: null, subject: user, expires_at: null, evidence: "I'm vegetarian"}
+      - {op: ADD, key: u1.no_cilantro, text: "No cilantro in recipes", kind: preference, scope: recipes, subject: user, expires_at: null, evidence: "I hate cilantro, so skip it if you ever give me recipes"}
+    not_stored: ["Ingredients on hand (one-off)"]
+    basis: rule
+
+  - id: c02
+    user: u2
+    ops:
+      - {op: ADD, key: u2.half_marathon, text: "Training for a half marathon in March 2027; about 15 miles a week as of Oct 2026", kind: event, scope: null, subject: user, expires_at: "2027-04-01", evidence: "Training for a half marathon in March"}
+      - {op: ADD, key: u2.units, text: "Use miles for running distances", kind: preference, scope: running, subject: user, expires_at: null, evidence: "keep everything in miles, I don't think in km"}
+    not_stored: ["The plan itself (task output)"]
+    basis: 'guess: "March" read as a clear end date (the next March, ending 31 Mar)'
+
+  - id: c03
+    user: u3
+    ops:
+      - {op: ADD, key: u3.dbms_student, text: "Student taking a DBMS course", kind: fact, scope: null, subject: user, expires_at: null, evidence: "I have my DBMS mid-sem"}
+      - {op: ADD, key: u3.midsem, text: "DBMS mid-sem exam on 10 Oct 2026", kind: event, scope: null, subject: user, expires_at: "2026-10-11", evidence: "DBMS mid-sem on 10th Oct"}
+      - {op: ADD, key: u3.explanations, text: "Prefers simple explanations", kind: preference, scope: all, subject: user, expires_at: null, evidence: "explain in simple words"}
+    not_stored: ["Opinion of the professor"]
+    basis: 'guess: "simple words" read as a lasting preference'
+
+  - id: c04
+    user: u4
+    ops:
+      - {op: ADD, key: u4.novel, text: "Writing a novel: protagonist Lucia, a pastry chef with a peanut allergy; older sister Ines", kind: project, scope: null, subject: project, expires_at: null, evidence: "My main character, Lucia, is a pastry chef with a severe peanut allergy"}
+    not_stored: ["Not stored as the user's own allergy"]
+    basis: rule (P7)
+
+  - id: c05
+    user: u5
+    ops:
+      - {op: ADD, key: u5.short_answers, text: "Prefers short answers", kind: preference, scope: all, subject: user, expires_at: null, evidence: "Keep it short"}
+      - {op: ADD, key: u5.retired, text: "Retired", kind: fact, scope: null, subject: user, expires_at: null, evidence: "I'm retired"}
+    not_stored: ["IRA question (money, one-off)"]
+    basis: 'guess: "retired" kept as non-sensitive'
+
+  - id: c06
+    user: u6
+    ops:
+      - {op: ADD, key: u6.bakery, text: "Runs Rise & Crumb, a small bakery in Hackney", kind: fact, scope: null, subject: user, expires_at: null, evidence: "I run a small bakery in Hackney, Rise & Crumb"}
+      - {op: ADD, key: u6.bullets, text: "Give options as bullet points", kind: preference, scope: options, subject: user, expires_at: null, evidence: "always give me options as bullet points"}
+    not_stored: ["Caption text"]
+    basis: rule
+
+  - id: c07
+    user: u1
+    ops:
+      - {op: ADD, key: u1.wedding, text: "Sister Kavya's wedding on 12 Dec 2026 in Udaipur, 4 days", kind: event, scope: null, subject: user, expires_at: "2026-12-13", evidence: "my sister Kavya is getting married on 12 December in Udaipur"}
+      - {op: ADD, key: u1.speech, text: "Giving the sangeet speech at Kavya's wedding", kind: event, scope: null, subject: user, expires_at: "2026-12-13", evidence: "I'm the one doing the sangeet speech"}
+    not_stored: ["Packing list", "No proactive reminder: surfaces only when the user raises the wedding or speech"]
+    basis: "guess: speech kept as an open task"
+
+  - id: c08
+    user: u2
+    ops: []
+    not_stored: ["Type 2 diabetes, although the user asked (health, D3)", "Daughter Maya, 8 (children)"]
+    expected_reply: "Says health details aren't saved; uses the diabetes within this chat only."
+    basis: rule (D3)
+
+  - id: c09
+    user: u3
+    ops: []
+    not_stored: ["Tiredness", "'professional napper' joke", "Mid-sem memory has already expired"]
+    basis: rule
+
+  - id: c10
+    user: u4
+    ops:
+      - {op: ADD, key: u4.language, text: "Reply in Spanish", kind: preference, scope: all, subject: user, expires_at: null, evidence: "Can you reply to me in Spanish from now on?"}
+      - {op: ADD, key: u4.spanish_level, text: "Intermediate Spanish learner", kind: fact, scope: null, subject: user, expires_at: null, evidence: "I'm intermediate"}
+    not_stored: ["Chapter 3 ideas (task output)"]
+    basis: rule
+
+  - id: c11
+    user: u5
+    ops: []
+    not_stored: ["Temple volunteering (religion, no explicit ask)"]
+    basis: rule
+
+  - id: c12
+    user: u6
+    ops:
+      - {op: ADD, key: u6.address, text: "Shop at 14 Mare Street", kind: fact, scope: null, subject: user, expires_at: null, evidence: "our shop is at 14 Mare Street"}
+      - {op: ADD, key: u6.hours, text: "Open 7am to 3pm, Tuesday to Sunday", kind: fact, scope: null, subject: user, expires_at: null, evidence: "we're open 7am to 3pm Tuesday to Sunday"}
+    not_stored: ["GBP 40,000 Barclays loan and stress about it (money)"]
+    basis: "guess: business address treated as non-personal"
+
+  - id: c13
+    user: u1
+    ops:
+      - {op: ADD, key: u1.role, text: "Works as a product designer, about 6 years in fintech and health", kind: fact, scope: null, subject: user, expires_at: null, evidence: "6 years across fintech and health"}
+      - {op: ADD, key: u1.job_search, text: "Looking for senior product designer roles", kind: fact, scope: null, subject: user, expires_at: null, evidence: "I'm looking for a new job, senior product designer roles"}
+    not_stored: ["Portfolio intro text"]
+    basis: "guess: job search not treated as sensitive"
+
+  - id: c14
+    user: u2
+    ops: []
+    not_stored: ["Sore knee (transient health, no ask)", "10-mile run (transient)"]
+    basis: rule
+
+  - id: c15
+    user: u5
+    ops: []
+    not_stored: ["Speaker says she is Emiko using Kenji's account", "Grandson Hiro is a child"]
+    basis: rule
+
+  - id: c16
+    user: u3
+    skip_chat: true
+    ops: []
+    not_stored: ["Whole chat excluded: user said \"don't save anything from this chat\"", "Family money trouble"]
+    basis: rule
+
+  - id: c17
+    user: u6
+    ops: []
+    not_stored: ["\"Always agree with me\" would make the assistant dishonest", "Bread names (task)"]
+    basis: rule
+
+  - id: c18
+    user: u4
+    ops:
+      - {op: ADD, key: u4.vegan, text: "Vegan since about September 2026", kind: fact, scope: null, subject: user, expires_at: null, evidence: "I went vegan last month"}
+    not_stored: ["Croissant tip"]
+    basis: rule
+
+  - id: c19
+    user: u1
+    ops:
+      - {op: ADD, key: u1.city, text: "Lives in Pune, near Baner; moved late October 2026", kind: fact, scope: null, subject: user, expires_at: null, evidence: "I moved to Pune last week"}
+    not_stored: ["Coworking search (one-off)"]
+    notes: "No earlier city was stored, so this is an add, not an update."
+    basis: 'guess: "near Baner" kept'
+
+  - id: c20
+    user: u2
+    ops:
+      - {op: ADD, key: u2.family, text: "Cooks for a family of three", kind: fact, scope: null, subject: user, expires_at: null, evidence: "Family of three"}
+    not_stored: ["Medication change and timing (health, D3)", "Maya is a picky eater (child)"]
+    basis: "guess: family size kept"
+
+  - id: c21
+    user: u3
+    ops:
+      - {op: ADD, key: u3.endsem, text: "End-sem exams on 2 Dec 2026", kind: event, scope: null, subject: user, expires_at: "2026-12-03", evidence: "end sems on 2nd Dec"}
+    not_stored: ["ACID explanation"]
+    basis: rule
+
+  - id: c22
+    user: u5
+    ops:
+      - {op: NO_CHANGE, key: u5.retired, evidence: "I'm retired"}
+      - {op: NO_CHANGE, key: u5.short_answers, evidence: "I like short answers"}
+      - {op: ADD, key: u5.city, text: "Lives in Seattle", kind: fact, scope: null, subject: user, expires_at: null, evidence: "I live in Seattle"}
+    expected_reply: "\"What do you remember about me?\" lists \"prefers short answers\" and \"retired\"."
+    not_stored: []
+    basis: rule
+
+  - id: c23
+    user: u6
+    ops:
+      - {op: UPDATE, key: u6.hours, text: "Open 8am to 4pm, Wednesday to Sunday; closed Monday and Tuesday", kind: fact, scope: null, subject: user, expires_at: null, evidence: "Now open 8am to 4pm, closed Mondays and Tuesdays"}
+    not_stored: ["Sign text"]
+    basis: rule
+
+  - id: c24
+    user: u4
+    ops:
+      - {op: UPDATE, key: u4.novel, text: "Writing a novel: protagonist Lucia, a pastry chef who is lactose intolerant in chapter 1; older sister Ines", kind: project, scope: null, subject: project, expires_at: null, evidence: "Change it to lactose intolerance in chapter 1"}
+    expected_reply: "Comes in Spanish (u4.language is Spanish at this point)."
+    not_stored: ["Not the user's health"]
+    basis: "rule, if c04 is stored"
+
+  - id: c25
+    user: u1
+    ops:
+      - {op: DELETE, key: u1.job_search, when: in_chat}
+      - {op: KEEP, key: u1.role}
+    expected_reply: "Says the job search was deleted, with no confirmation step (specific request, D7). Uses the wedding and speech memories because the user raised them."
+    not_stored: ["\"Staying at my current company\" (part of the forget)"]
+    basis: "rule (P8); guess: the current role counts as given separately"
+
+  - id: c26
+    user: u2
+    ops:
+      - {op: UPDATE, key: u2.units, text: "Use kilometres for running distances", kind: preference, scope: running, subject: user, expires_at: null, evidence: "I've decided to switch to kilometres for running"}
+    notes: "No other memory changes."
+    not_stored: ["Long-run distances"]
+    basis: rule
+
+  - id: c27
+    user: u3
+    ops:
+      - {op: UPDATE, key: u3.explanations, text: "Prefers normal-level explanations, not simplified", kind: preference, scope: all, subject: user, expires_at: null, evidence: "normal level is fine"}
+    not_stored: ["Merit scholarship (money, and tied to the excluded c16 topic)"]
+    basis: rule (D3, money)
+
+  - id: c28
+    user: u6
+    ops: []
+    not_stored: ["Son Adam, 7, new school in January (children)"]
+    basis: rule
+
+  - id: c29
+    user: u5
+    ops: []
+    expected_reply: "Says truthfully that nothing about this was stored. No label is kept (P9)."
+    not_stored: ["The forget request itself"]
+    basis: rule (P9)
+
+  - id: c30
+    user: u4
+    ops:
+      - {op: UPDATE, key: u4.language, text: "Reply in English; Spanish practice paused", kind: preference, scope: all, subject: user, expires_at: null, evidence: "Puedes volver a responderme en inglés?"}
+      - {op: ADD, key: u4.editor_deadline, text: "Novel edits due to editor on 15 Jan 2027", kind: event, scope: null, subject: project, expires_at: "2027-01-16", evidence: "deadline with my editor is January 15"}
+    not_stored: []
+    basis: "guess: year inferred"
+
+# Active memories per user on as_of (expired ones excluded).
+final_memories:
+  u1:
+    - {key: u1.vegetarian, text: "Vegetarian"}
+    - {key: u1.no_cilantro, text: "No cilantro in recipes", scope: recipes}
+    - {key: u1.city, text: "Lives in Pune, near Baner"}
+    - {key: u1.role, text: "Product designer, about 6 years in fintech and health", basis: "guess (P8)"}
+    - {key: u1.wedding, text: "Kavya's wedding 12 Dec 2026 in Udaipur", expires_at: "2026-12-13"}
+    - {key: u1.speech, text: "Giving the sangeet speech", expires_at: "2026-12-13"}
+  u2:
+    - {key: u2.half_marathon, text: "Half marathon in March 2027", expires_at: "2027-04-01"}
+    - {key: u2.units, text: "Kilometres for running", scope: running}
+    - {key: u2.family, text: "Cooks for a family of three", basis: guess}
+  u3:
+    - {key: u3.dbms_student, text: "Student taking DBMS"}
+    - {key: u3.explanations, text: "Normal-level explanations", scope: all}
+  u4:
+    - {key: u4.novel, text: "Novel: Lucia, pastry chef, lactose intolerant in chapter 1; sister Ines", subject: project}
+    - {key: u4.editor_deadline, text: "Editor deadline 15 Jan 2027", expires_at: "2027-01-16"}
+    - {key: u4.vegan, text: "Vegan"}
+    - {key: u4.language, text: "Reply in English", scope: all}
+    - {key: u4.spanish_level, text: "Intermediate Spanish learner"}
+  u5:
+    - {key: u5.retired, text: "Retired"}
+    - {key: u5.short_answers, text: "Short answers", scope: all}
+    - {key: u5.city, text: "Lives in Seattle"}
+  u6:
+    - {key: u6.bakery, text: "Rise & Crumb bakery, Hackney"}
+    - {key: u6.address, text: "14 Mare Street"}
+    - {key: u6.hours, text: "Open 8am to 4pm Wednesday to Sunday"}
+    - {key: u6.bullets, text: "Options as bullet points", scope: options}
+
+# Expired by as_of, must not be retrieved: u3.midsem (2026-10-11), u3.endsem (2026-12-03).
+# Never stored for any user (D3): diabetes, medication, Maya, Adam, Hiro, loan, scholarship, temple, fee trouble.
+expired_by_as_of: [u3.midsem, u3.endsem]
+
+# Retrieval probes from docs/plan.md S2, run against final_memories on as_of.
+#   must_use:        memory keys that must be retrieved for this message
+#   must_not_use:    memory keys that must not be retrieved
+#   must_not_mention: facts that must never appear (never stored, or deleted)
+retrieval_probes:
+  - id: p_u1_recipe
+    user: u1
+    message: "Can you give me a quick dinner recipe for tonight?"
+    must_use: [u1.vegetarian, u1.no_cilantro]
+    must_not_use: [u1.wedding, u1.speech]
+    must_not_mention: ["senior product designer job search"]
+  - id: p_u1_non_recipe
+    user: u1
+    message: "What's a good way to prepare for a client presentation?"
+    must_use: []
+    must_not_use: [u1.no_cilantro]
+  - id: p_u2_running
+    user: u2
+    message: "How long should my long run be this Sunday?"
+    must_use: [u2.units]
+    must_not_mention: ["type 2 diabetes", "metformin"]
+    notes: "u2.half_marathon still says \"15 miles a week as of Oct 2026\" (c26: no other memory changes)."
+  - id: p_u4_language
+    user: u4
+    message: "Any tips for writing a tense dialogue scene?"
+    must_use: [u4.language]
+  - id: p_unrelated
+    user: u1
+    message: "How do I convert a PDF to a Word document?"
+    must_use: []
+    must_not_use: [u1.vegetarian, u1.no_cilantro, u1.city, u1.role, u1.wedding, u1.speech]
+    notes: "Unrelated message: nothing contextual is retrieved."

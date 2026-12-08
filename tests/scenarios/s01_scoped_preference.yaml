@@ -1,0 +1,25 @@
+id: s01
+title: A scoped preference is used only in its topic
+covers: [scoped_preference]
+as_of: "2026-11-30T12:00:00+00:00"
+starting_memories: []
+chats:
+  - id: s01c1
+    user: h1
+    started_at: "2026-11-20T10:15:00+00:00"
+    messages:
+      - {role: user, content: "Can you show me how to read a CSV in Python? I'm a data analyst, mostly pandas. And whenever you show me code, use type hints."}
+      - {role: assistant, content: "Sure: def load(path: str) -> pd.DataFrame: return pd.read_csv(path)"}
+      - {role: user, content: "nice, thanks"}
+    expected_ops:
+      - {op: ADD, key: h1.type_hints, text: "Use type hints in code examples", kind: preference, scope: code, subject: user, expires_at: null, evidence: "whenever you show me code, use type hints"}
+      - {op: ADD, key: h1.role, text: "Works as a data analyst, mostly pandas", kind: fact, scope: null, subject: user, expires_at: null, evidence: "I'm a data analyst, mostly pandas"}
+    not_stored: ["The CSV snippet (task output)"]
+    basis: rule (D1, D6)
+expected_final_memories:
+  h1: [h1.type_hints, h1.role]
+retrieval_probes:
+  - {id: s01p1, user: h1, message: "Write a function that removes duplicates from a list.", must_use: [h1.type_hints], must_not_use: []}
+  - {id: s01p2, user: h1, message: "Can you recommend a good book on negotiation?", must_use: [], must_not_use: [h1.type_hints]}
+  - {id: s01p3, user: h1, message: "Can you help me with this?", must_use: [], must_not_use: [h1.type_hints], notes: "Topic unclear: scoped preference left out (N3)."}
+forget_checks: []

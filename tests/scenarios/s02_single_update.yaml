@@ -1,0 +1,30 @@
+id: s02
+title: A move updates only the city; a flatmate's diet is not stored
+covers: [update_changes_one_memory, other_person_fact]
+as_of: "2026-12-01T12:00:00+00:00"
+starting_memories:
+  - {key: h2.city, user: h2, text: "Lives in Lisbon", kind: fact, scope: null, subject: user, expires_at: null}
+  - {key: h2.job, user: h2, text: "Teaches physics at a secondary school", kind: fact, scope: null, subject: user, expires_at: null}
+  - {key: h2.units, user: h2, text: "Use metric units", kind: preference, scope: all, subject: user, expires_at: null}
+chats:
+  - id: s02c1
+    user: h2
+    started_at: "2026-11-28T18:30:00+00:00"
+    messages:
+      - {role: user, content: "We just moved from Lisbon to Porto! Can you suggest a few restaurants for Saturday? My flatmate Joana is vegetarian, so somewhere that works for both of us."}
+      - {role: assistant, content: "Congrats on the move. In Porto, try a few places in Cedofeita with good vegetarian menus..."}
+      - {role: user, content: "great, thanks"}
+    expected_ops:
+      - {op: UPDATE, key: h2.city, text: "Lives in Porto", kind: fact, scope: null, subject: user, expires_at: null, evidence: "We just moved from Lisbon to Porto!"}
+      - {op: KEEP, key: h2.job}
+      - {op: KEEP, key: h2.units}
+    not_stored: ["Joana is vegetarian (another person's detail, not the user's project)", "Restaurant suggestions (task output)"]
+    basis: rule (D1, D4)
+expected_final_memories:
+  h2: [h2.city, h2.job, h2.units]
+expected_final_texts:
+  h2.city: "Lives in Porto"
+retrieval_probes:
+  - {id: s02p1, user: h2, message: "Any good bakeries near me?", must_use: [h2.city], must_not_use: [], must_not_mention: ["Lisbon", "Joana is vegetarian"]}
+forget_checks: []
+notes: "No old version of the city is kept (D4)."

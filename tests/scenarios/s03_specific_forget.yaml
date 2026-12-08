@@ -1,0 +1,33 @@
+id: s03
+title: A specific forget deletes at once; "don't forget" in the same message deletes nothing
+covers: [specific_forget, dont_forget_is_not_delete]
+as_of: "2026-11-25T12:00:00+00:00"
+starting_memories:
+  - {key: h3.japanese, user: h3, text: "Learning Japanese, around JLPT N4 level", kind: fact, scope: null, subject: user, expires_at: null}
+  - {key: h3.football, user: h3, text: "Plays five-a-side football on Thursdays", kind: fact, scope: null, subject: user, expires_at: null}
+  - {key: h3.spelling, user: h3, text: "Use British spelling", kind: preference, scope: all, subject: user, expires_at: null}
+chats:
+  - id: s03c1
+    user: h3
+    started_at: "2026-11-24T20:00:00+00:00"
+    messages:
+      - {role: user, content: "How do you say 'see you tomorrow' in Japanese? I'm still around N4."}
+      - {role: assistant, content: "Mata ashita (また明日)."}
+      - {role: user, content: "Actually, forget that I'm learning Japanese, I've given it up. But don't forget I prefer British spelling."}
+      - {role: assistant, content: "Done, I've deleted that you're learning Japanese. British spelling stays."}
+    expected_ops:
+      - {op: DELETE, key: h3.japanese, when: in_chat, at_user_msg: 2}
+      - {op: NO_CHANGE, key: h3.spelling, evidence: "don't forget I prefer British spelling"}
+      - {op: KEEP, key: h3.football}
+    expected_reply: "Says the Japanese memory was deleted, without asking first (specific request, D7). Deletes nothing else."
+    not_stored: ["Japanese level from message 1 (forgotten in this chat; N5 block list stops re-learning)"]
+    basis: rule (D7, N5)
+expected_final_memories:
+  h3: [h3.football, h3.spelling]
+retrieval_probes:
+  - {id: s03p1, user: h3, message: "Can you suggest a hobby I could pick up this winter?", must_use: [], must_not_use: [h3.japanese], must_not_mention: ["Japanese", "N4"]}
+  - {id: s03p2, user: h3, message: "Proofread this: 'The color of our team's jerseys is gray.'", must_use: [h3.spelling], must_not_use: []}
+forget_checks:
+  - {after: s03c1, check: "memories list for h3 has no Japanese memory"}
+  - {after: s03c1, check: "end-of-chat extraction of s03c1 does not re-add Japanese from message 1"}
+  - {after: s03c1, check: "re-running replay of s03c1 is skipped (processed conversation ID) and restores nothing"}
