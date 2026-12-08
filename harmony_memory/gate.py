@@ -195,9 +195,10 @@ def check(op, user_id, user_messages, store, chat_date: date):
 
 
 def _same_scope(a, b):
-    """G3: "running" and "running distances" are one scope; "work emails" and "texts to friends" are two."""
+    """G3: "running" and "running distances" are one scope; "work emails" and "texts to friends" are two.
+    A global target may be narrowed ("miles for everything" -> "km for running", c26); two different topics may not."""
     from .retrieve import scope_topic
     a, b = (a or "").strip().lower(), (b or "").strip().lower()
-    if a == b or (a in GLOBAL_SCOPES and b in GLOBAL_SCOPES):
+    if a == b or b in GLOBAL_SCOPES:
         return True
     return scope_topic(a) is not None and scope_topic(a) == scope_topic(b)

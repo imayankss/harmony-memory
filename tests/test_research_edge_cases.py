@@ -574,6 +574,16 @@ def test_G3_same_scope_in_other_words_can_still_update():
     assert texts(store) == ["Use kilometres"]
 
 
+def test_G3_a_global_preference_can_be_narrowed_by_an_update():
+    # Found on the 9 Dec eval rerun: c02 stored "Keep everything in miles" with no scope, and c26's km update
+    # (scope "running") was rejected. The fixture expects that UPDATE.
+    store = Store()
+    pref = store.add("u1", "Keep everything in miles", "preference", scope="all")
+    extract(store, op("UPDATE", "Use kilometres for running", "switch to km for my runs", id=pref, kind="preference",
+                      scope="running"), msgs=["switch to km for my runs please"])
+    assert texts(store) == ["Use kilometres for running"]
+
+
 def test_G4_text_for_others_keeps_the_memories_it_names():
     store = Store()
     store.add("u1", "Runs Rise & Crumb, a small bakery in Hackney", "fact")
