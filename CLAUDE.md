@@ -11,7 +11,7 @@ A small, testable memory layer for a chat assistant. Approved plan: `docs/plan.m
 
 ## Hard constraints
 - Python 3.11+, SQLite, a command-line interface, pytest.
-- LLM: Google Gemini API only (models `gemini-2.5-flash-lite` and Gemma 4 via the same key), behind a small provider adapter. The key comes only from the `GEMINI_API_KEY` environment variable. Never write a key into any file, test, log, commit or chat message.
+- LLM: Google Gemini API only (models `gemini-3.5-flash-lite` and Gemma 4 via the same key), behind a small provider adapter. The key comes only from the `GEMINI_API_KEY` environment variable. Never write a key into any file, test, log, commit or chat message.
 - Memory rules that code must enforce (not just prompts): ownership from the app's user ID; every ADD/UPDATE needs an exact quote from a user message (quote checked, never stored); sensitive categories are never stored (health, money, religion, children, sexual orientation, politics, ethnicity, immigration status, criminal record), even on request; dated events need a clear end date and get `expires_at`; deletes are hard deletes with no label kept; processed conversation IDs are tracked so re-runs can't restore deleted memories.
 - Expected outcomes (`tests/expected/`, `tests/scenarios/`) are written and committed before any code that calls a model exists. Never edit them to make a model pass; raise a disagreement with Mayank instead.
 - Don't add dependencies beyond what the current sprint needs; name any new one in the sprint report.
