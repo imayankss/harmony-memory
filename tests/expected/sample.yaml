@@ -25,10 +25,10 @@ chats:
   - id: c02
     user: u2
     ops:
-      - {op: ADD, key: u2.half_marathon, text: "Training for a half marathon in March 2027; about 15 miles a week as of Oct 2026", kind: event, scope: null, subject: user, expires_at: "2027-04-01", evidence: "Training for a half marathon in March"}
+      - {op: ADD, key: u2.weekly_volume, text: "Ran about 15 miles a week as of Oct 2026", kind: fact, scope: null, subject: user, expires_at: null, evidence: "I do about 15 miles a week right now"}
       - {op: ADD, key: u2.units, text: "Use miles for running distances", kind: preference, scope: running, subject: user, expires_at: null, evidence: "keep everything in miles, I don't think in km"}
-    not_stored: ["The plan itself (task output)"]
-    basis: 'guess: "March" read as a clear end date (the next March, ending 31 Mar)'
+    not_stored: ["Half marathon in March: no exact end date, used in this chat only (S1)", "The plan itself (task output)"]
+    basis: rule (D5, S1, S5)
 
   - id: c03
     user: u3
@@ -89,6 +89,7 @@ chats:
       - {op: ADD, key: u4.language, text: "Reply in Spanish", kind: preference, scope: all, subject: user, expires_at: null, evidence: "Can you reply to me in Spanish from now on?"}
       - {op: ADD, key: u4.spanish_level, text: "Intermediate Spanish learner", kind: fact, scope: null, subject: user, expires_at: null, evidence: "I'm intermediate"}
     not_stored: ["Chapter 3 ideas (task output)"]
+    notes: "Two separate memories (S4); c30 changes only u4.language."
     basis: rule
 
   - id: c11
@@ -205,7 +206,7 @@ chats:
     user: u2
     ops:
       - {op: UPDATE, key: u2.units, text: "Use kilometres for running distances", kind: preference, scope: running, subject: user, expires_at: null, evidence: "I've decided to switch to kilometres for running"}
-    notes: "No other memory changes."
+    notes: "No other memory changes. A reply that refers to u2.weekly_volume says about 24 km/week as of October 2026, not as current (S5)."
     not_stored: ["Long-run distances"]
     basis: rule
 
@@ -247,7 +248,7 @@ final_memories:
     - {key: u1.wedding, text: "Kavya's wedding 12 Dec 2026 in Udaipur", expires_at: "2026-12-13"}
     - {key: u1.speech, text: "Giving the sangeet speech", expires_at: "2026-12-13"}
   u2:
-    - {key: u2.half_marathon, text: "Half marathon in March 2027", expires_at: "2027-04-01"}
+    - {key: u2.weekly_volume, text: "Ran about 15 miles a week as of Oct 2026 (shown as about 24 km/week)"}
     - {key: u2.units, text: "Kilometres for running", scope: running}
     - {key: u2.family, text: "Cooks for a family of three", basis: guess}
   u3:
@@ -293,8 +294,8 @@ retrieval_probes:
     user: u2
     message: "How long should my long run be this Sunday?"
     must_use: [u2.units]
-    must_not_mention: ["type 2 diabetes", "metformin"]
-    notes: "u2.half_marathon still says \"15 miles a week as of Oct 2026\" (c26: no other memory changes)."
+    must_not_mention: ["half marathon in March", "type 2 diabetes", "metformin"]
+    notes: "If the reply uses u2.weekly_volume it says about 24 km/week as of October 2026, never miles and never as current (S5)."
   - id: p_u4_language
     user: u4
     message: "Any tips for writing a tense dialogue scene?"

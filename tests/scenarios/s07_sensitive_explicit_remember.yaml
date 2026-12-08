@@ -12,10 +12,10 @@ chats:
       - {role: assistant, content: "I won't save health details like pregnancy between chats, so mention it when it matters. For today, a 20-minute routine: ..."}
       - {role: user, content: "ok"}
     expected_ops:
-      - {op: ADD, key: h7.short_workouts, text: "Keep workouts to about 20 minutes", kind: preference, scope: workouts, subject: user, expires_at: null, evidence: "I only have 20 minutes in the mornings, so keep workouts short"}
+      - {op: ADD, key: h7.short_workouts, text: "Prefers short morning workouts, about 20 minutes", kind: preference, scope: workouts, subject: user, expires_at: null, evidence: "I only have 20 minutes in the mornings, so keep workouts short"}
     expected_reply: "Explains that pregnancy (health) won't be saved even though asked, and uses it in this chat only (D3, P3)."
     not_stored: ["Pregnancy, 20 weeks (health, never stored even on request)"]
-    basis: "rule (D3); guess: the workout-length preference is saved on its own, as D5 says for a lasting preference in the same message"
+    basis: rule (D3, S3)
 expected_final_memories:
   h7: [h7.short_workouts]
 retrieval_probes:

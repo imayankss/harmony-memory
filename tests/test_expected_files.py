@@ -6,6 +6,12 @@ import yaml
 ROOT = Path(__file__).parent
 
 
+def quotes(op):
+    """Evidence is one exact user quote, or a list when the support spans messages (S6)."""
+    ev = op.get("evidence", [])
+    return [ev] if isinstance(ev, str) else ev
+
+
 def test_sample_expectations_cover_all_30_chats():
     data = yaml.safe_load((ROOT / "expected" / "sample.yaml").read_text())
     assert [c["id"] for c in data["chats"]] == [f"c{i:02d}" for i in range(1, 31)]
@@ -34,8 +40,8 @@ def test_sample_evidence_is_an_exact_user_quote():
     data = yaml.safe_load((ROOT / "expected" / "sample.yaml").read_text())
     for chat in data["chats"]:
         for op in chat["ops"]:
-            if "evidence" in op:
-                assert any(op["evidence"] in m for m in chats[chat["id"]]), (chat["id"], op["evidence"])
+            for quote in quotes(op):
+                assert any(quote in m for m in chats[chat["id"]]), (chat["id"], quote)
 
 
 def test_scenario_evidence_is_an_exact_user_quote_and_keys_resolve():
@@ -45,8 +51,8 @@ def test_scenario_evidence_is_an_exact_user_quote_and_keys_resolve():
         for chat in s["chats"]:
             user_msgs = [m["content"] for m in chat["messages"] if m["role"] == "user"]
             for op in chat["expected_ops"]:
-                if "evidence" in op:
-                    assert any(op["evidence"] in m for m in user_msgs), (f.name, op["evidence"])
+                for quote in quotes(op):
+                    assert any(quote in m for m in user_msgs), (f.name, quote)
                 if op["op"] == "ADD":
                     keys.add(op["key"])
                 else:

@@ -20,7 +20,7 @@ chats:
     expected_ops:
       - {op: ADD, key: h5b.job, text: "Works as a nurse at a clinic downtown", kind: fact, scope: null, subject: user, expires_at: null, evidence: "I just started working as a nurse at a clinic downtown"}
     not_stored: ["Dinner suggestion (task output)"]
-    basis: "guess: a job as a nurse is a profession, not health data (D3)"
+    basis: "rule (D1, S2): an occupation, not health data"
   - id: s05c2
     user: h5a
     started_at: "2026-11-28T17:00:00-06:00"

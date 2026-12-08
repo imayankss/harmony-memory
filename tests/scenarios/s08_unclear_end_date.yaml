@@ -23,10 +23,10 @@ chats:
       - {role: user, content: "until 5 January"}
       - {role: assistant, content: "Got it, I'll remember it until 5 January."}
     expected_ops:
-      - {op: ADD, key: h8.kochi, text: "Staying with parents in Kochi until 5 Jan 2027", kind: event, scope: null, subject: user, expires_at: "2027-01-06", evidence: "until 5 January"}
+      - {op: ADD, key: h8.kochi, text: "Staying with parents in Kochi until 5 Jan 2027", kind: event, scope: null, subject: user, expires_at: "2027-01-06", evidence: ["I'm staying with my parents in Kochi over the holidays", "until 5 January"]}
     expected_reply: "After message 1 asks exactly \"Until when should I remember this?\"."
     not_stored: []
-    basis: "rule (D5, P6); guess: year inferred as 2027 (next 5 January after the chat)"
+    basis: rule (D5, P6, S6)
   - id: s08c3
     user: h8
     started_at: "2026-12-03T14:00:00+05:30"
