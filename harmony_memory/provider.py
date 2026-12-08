@@ -28,7 +28,7 @@ class ProviderError(RuntimeError):
 
 
 class GeminiProvider:
-    def __init__(self, model, cache_dir=CACHE_DIR, max_retries=3):
+    def __init__(self, model, cache_dir=CACHE_DIR, max_retries=5):
         if model not in MODELS:
             raise ValueError(f"unknown model {model!r}; known: {', '.join(MODELS)}")
         self.model, self.max_retries = model, max_retries
