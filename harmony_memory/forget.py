@@ -39,6 +39,8 @@ ORDINALS = {"first": 0, "1st": 0, "former": 0, "second": 1, "2nd": 1, "latter": 
 NO = re.compile(r"\b(no|nope|nah|keep (?:them|it|both)|cancel|never ?mind|don'?t)\b", re.IGNORECASE)
 YES = re.compile(r"\b(yes|yeah|yep|yup|sure|ok(?:ay)?|do it|go ahead|confirm|delete (?:them|it|both|all)|all|both)\b",
                  re.IGNORECASE)
+EXCEPT = re.compile(r"\b(except|but not|apart from|other than|keep)\b", re.IGNORECASE)
+DELETE_WORD = re.compile(r"\b(delete|forget|remove|erase|yes|yeah|that one|this one|the one)\b", re.IGNORECASE)
 BARE_LOOKBACK = 3
 
 INTERPRET = """A user asked their assistant to forget something. Which of their saved memories does the request
@@ -183,10 +185,16 @@ class ForgetHandler:
         by_position = _by_position(text, pending)
         if by_position:
             return self._delete(by_position)
-        chosen = [m for m in pending if words(text) - CLAUSE_STOP & words(m["text"])]
+        if EXCEPT.search(text):
+            # "yes, except the wedding": never guess which part is meant; deleting the named one would be wrong.
+            return "I didn't delete anything, to be safe. Tell me which ones to delete by name."
+        # A name picks one item only if the message reads as an answer ("the Pune one"), not a new question
+        # that happens to share a word ("any cafes in Pune?").
+        answer_like = "?" not in text and (len(text.split()) <= 4 or DELETE_WORD.search(text))
+        chosen = [m for m in pending if words(text) - CLAUSE_STOP & words(m["text"])] if answer_like else []
         if len(chosen) == 1 and len(pending) > 1:
             return self._delete(chosen)
-        if YES.search(text):
+        if answer_like and YES.search(text):  # "is it ok to ...?" or "all the vegan recipes" is not a yes
             return self._delete(pending)
         # Not an answer: nothing is deleted, the items are back in use, and the message gets a normal reply.
         return None
