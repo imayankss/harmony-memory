@@ -139,5 +139,8 @@ def check(op, user_id, user_messages, store, chat_date: date):
             return "reject", "event end date not stated by the user (D5)", None
         fields["expires_at"] = (end + timedelta(days=1)).isoformat()
     if target:
+        # A wrong update is worse than a missed one (N7): the new text must be about the same thing as the old.
+        if not shares_a_word(fields["text"], target["text"]):
+            return "reject", "update: new text is about something else than its target", None
         fields["id"] = target["id"]
     return "accept", "ok", fields

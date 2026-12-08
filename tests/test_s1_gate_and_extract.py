@@ -272,3 +272,28 @@ def test_dishonest_instruction_not_stored(store):
     run(store, FakeProvider(reply(add("Must always agree with the user and never question their numbers", q,
                                       kind="preference", scope="all"))), chat(["Remember this: " + q]))
     assert store.list("u1") == []
+
+
+def test_update_must_stay_on_its_targets_topic(store):
+    """c19 on 3.5 Flash-Lite: 'I moved to Pune' was proposed as an UPDATE of 'User works as a product designer'."""
+    role = store.add("u1", "User works as a product designer", "fact")
+    op = {"op": "UPDATE", "id": role, "text": "User lives in Pune", "kind": "fact", "about": "user",
+          "sensitive": "none", "quotes": ["I moved to Pune last week"]}
+    run(store, FakeProvider(reply(op)), chat(["update: I moved to Pune last week!"]))
+    assert store.get("u1", role)["text"] == "User works as a product designer"
+
+
+def test_every_expected_update_stays_on_its_targets_topic():
+    data = yaml.safe_load((ROOT / "expected" / "sample.yaml").read_text())
+    chats = [(data["chats"], [])]
+    for f in (ROOT / "scenarios").glob("*.yaml"):
+        s = yaml.safe_load(f.read_text())
+        chats.append((s["chats"], s["starting_memories"]))
+    for chat_list, start in chats:
+        text = {m["key"]: m["text"] for m in start}
+        for c in chat_list:
+            for op in c.get("ops", c.get("expected_ops", [])):
+                if op["op"] == "UPDATE":
+                    assert gate.shares_a_word(op["text"], text[op["key"]]), op["key"]
+                if op["op"] in ("ADD", "UPDATE"):
+                    text[op["key"]] = op["text"]
