@@ -147,7 +147,34 @@ The model is gemini-3.5-flash-lite. The latest full runs are [s4b-eval](docs/rep
 | Other checks | 117 of 142 (82%) | 106 of 140 (76%) |
 | **N7** | **FAIL** (one wrong update) | **FAIL** (c26 and 76%) |
 
-> **Live Gemini rerun: pending.** The free-tier daily quota ran out on 9 Dec. The rerun is the first to include the F10 merge check and the X checks. Sprint 4 sign-off is on hold until that run clears the quality bar.
+## Verification status (checkpoint, 9 Dec 2026, 02:45 IST)
+
+**Live verification is pending.** The project used up the Gemini free-tier quota of 500 requests per day for gemini-3.5-flash-lite: the API returned HTTP 429 `GenerateRequestsPerDayPerProjectPerModel-FreeTier` at about 01:50 IST on 9 Dec. One final frozen evaluation is pending. Sprint 4 sign-off is held until that run clears the quality bar. The two runs above are the latest complete ones, and both are below the bar.
+
+**Offline suite now** (`pytest -q`, no model): **226 passed, 2 expected failures.** **37 of 37** expected memories in the frozen fixtures pass every gate rule.
+
+**Previously failing cases with verified fixes.** Each was an expected failure that now passes offline. The counts come from the expected-failure markers in the git history.
+
+| Commit | Expected failures removed |
+|---|---|
+| `5f480f0` | 6 of the 8 S4 trust tests: forget-that after recall, forget my city, "delete the first, keep the second", timeout during a forget, the response cache, late extraction |
+| `39e66eb` | 4 research cases: S1 pasted text, S2 bare yes, S6 diets, S8 someone else's quoted words |
+| `458544a` | 14 research cases: F3, F4, F6–F10, R1, R2, S3–S5, S14, S15 |
+| `fd95dda` | S13, under 18 (the adults-only demo) |
+| `49588ac` | c12 merged update (F10). A regression test was added as a new test, so no marker was removed. |
+
+**Still marked as expected failures (2):**
+- `test_self_correction_saves_only_the_corrected_value` ("Jaipur, sorry, Jodhpur").
+- `test_one_off_language_request_is_not_a_preference` ("write this card in Spanish").
+
+Both fixes are queued (see below).
+
+**Needs live confirmation** (pending the quota reset):
+- **c12 merge:** whether the model still proposes it. F10 now rejects it offline, but run b was before F10.
+- **c26:** the km update. Run d failed because the model proposed no update. The gate has no failing case for it.
+- **X checks:** X1, X2, X6–X9 on live output (probe round 4), and the X14 drift measurement.
+- **Updates in the next reply:** whether the reply right after a Pune, km or Spanish update uses the new value (probe round 5). This is reported apart from the frozen score.
+- **The quality bar (N7):** the frozen eval verdict, including recall. Recall was the main failing area in both runs.
 
 **What fails, honestly:**
 
