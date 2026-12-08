@@ -16,7 +16,7 @@
 | X6 | A reply-prompt rule: text the user will send to someone else leaves memories out unless the request mentions them, and any clash is flagged outside the draft. | e8f789a |
 | X17 | `memories list` marks rows "new" or "updated" since the user's last look. The last-look time is kept in a one-row-per-user table (`list_views`), and the first look marks nothing. | bcbaf60 |
 
-## Decisions I made that you may want to change
+## Decisions I made (Mayank approved all three, 9 Dec)
 - **X8:** a name counts if it appears anywhere in the user's own words in the chat, not only in the quotes. This follows the research doc ("an earlier 'my sister Kavya' counts"). Without it, 4 expected fixture memories failed (Kavya, Baner, Ines, Lucia).
 - **X4:** same-process only. A delete from a separate CLI process won't reach an open chat. Covering that would need a shared table, which would keep a trace of the deleted memory.
 - **X17:** a new table, `list_views`, stores only a timestamp per user.
