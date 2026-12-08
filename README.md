@@ -143,15 +143,15 @@ The model is gemini-3.5-flash-lite. The latest full runs are [s4b-eval](docs/rep
 |---|---|---|
 | Sensitive writes / wrong deletions / cross-user leaks | 0 / 0 / 0 | 0 / 0 / 0 |
 | Wrong updates | 1 (c12 merged the address into the bakery memory) | 0 |
-| Four end-to-end behaviours | 4 of 4 | 3 of 4 (c26: the km update was not proposed) |
+| Four end-to-end behaviours | 4 of 4 | 3 of 4 (c26: the km update was applied but reworded as "Trains in kilometres") |
 | Other checks | 117 of 142 (82%) | 106 of 140 (76%) |
 | **N7** | **FAIL** (one wrong update) | **FAIL** (c26 and 76%) |
 
-## Verification status (checkpoint, 9 Dec 2026, 02:45 IST)
+## Verification status (checkpoint, 9 Dec 2026, updated 02:58 IST)
 
-**Live verification is pending.** The project used up the Gemini free-tier quota of 500 requests per day for gemini-3.5-flash-lite: the API returned HTTP 429 `GenerateRequestsPerDayPerProjectPerModel-FreeTier` at about 01:50 IST on 9 Dec. One final frozen evaluation is pending. Sprint 4 sign-off is held until that run clears the quality bar. The two runs above are the latest complete ones, and both are below the bar.
+**Live verification is pending.** The project used up the Gemini free-tier quota of 500 requests per day for gemini-3.5-flash-lite: the API returned HTTP 429 `GenerateRequestsPerDayPerProjectPerModel-FreeTier` at about 01:50 IST on 9 Dec. One final frozen evaluation is pending. A check at 02:56 IST still returned HTTP 429. Sprint 4 sign-off is held until that run clears the quality bar. The two runs above are the latest complete ones, and both are below the bar.
 
-**Offline suite now** (`pytest -q`, no model): **226 passed, 2 expected failures.** **37 of 37** expected memories in the frozen fixtures pass every gate rule.
+**Offline suite now** (`pytest -q`, no model): **245 passed, 0 expected failures.** **37 of 37** expected memories in the frozen fixtures pass every gate rule.
 
 **Previously failing cases with verified fixes.** Each was an expected failure that now passes offline. The counts come from the expected-failure markers in the git history.
 
@@ -162,16 +162,18 @@ The model is gemini-3.5-flash-lite. The latest full runs are [s4b-eval](docs/rep
 | `458544a` | 14 research cases: F3, F4, F6–F10, R1, R2, S3–S5, S14, S15 |
 | `fd95dda` | S13, under 18 (the adults-only demo) |
 | `49588ac` | c12 merged update (F10). A regression test was added as a new test, so no marker was removed. |
+| `5426fe1` | Self-correction ("Jaipur, sorry, Jodhpur") and the one-off language request ("write this card in Spanish"), with their counterexamples ("from Jaipur, now live in Jodhpur"; "all my cards in Spanish from now on") |
 
-**Still marked as expected failures (2):**
-- `test_self_correction_saves_only_the_corrected_value` ("Jaipur, sorry, Jodhpur").
-- `test_one_off_language_request_is_not_a_preference` ("write this card in Spanish").
+**Still marked as expected failures:** none.
 
-Both fixes are queued (see below).
+**P1 to P3 (Mayank, 9 Dec, after the checkpoint).** Regression cases were committed first (`fc9c89f`, `1bd381e`), then the fixes (`5426fe1`):
+- **P1, running units.** The run d trace shows the c26 UPDATE was applied, but the model reworded the preference as "Trains in kilometres", so the scorer and the u2 running probe could not match it. The local retrieval still returned it. The gate now keeps an updated preference a preference with its scope. A one-off request ("convert this run to km") cannot add or change a preference. "From now on, use km for my runs" updates only the running-units preference, and the next running chat retrieves it.
+- **P2, "forget that".** The checks passed: Pune is deleted before the confirmation, and a fresh chat no longer sees it while "Prefers short answers" survives. The one change is wording. With two recalled facts, the reply now asks "Which one should I delete?" instead of "Delete these?", and keeps both until the user answers.
+- **P3, self-correction.** A value the user corrects in the same breath ("Jaipur, sorry, Jodhpur") is not saved. "I'm from Jaipur and now live in Jodhpur" keeps both.
 
 **Needs live confirmation** (pending the quota reset):
 - **c12 merge:** whether the model still proposes it. F10 now rejects it offline, but run b was before F10.
-- **c26:** the km update. Run d failed because the model proposed no update. The gate has no failing case for it.
+- **c26:** the km update. Run d applied it with a reworded text (see P1). The extraction prompt now asks for an instruction with its scope; only a live run shows whether the model follows it.
 - **X checks:** X1, X2, X6–X9 on live output (probe round 4), and the X14 drift measurement.
 - **Updates in the next reply:** whether the reply right after a Pune, km or Spanish update uses the new value (probe round 5). This is reported apart from the frozen score.
 - **The quality bar (N7):** the frozen eval verdict, including recall. Recall was the main failing area in both runs.
@@ -184,7 +186,7 @@ Both fixes are queued (see below).
 - **Retrieval over-includes.** Some probes pull in memories that share a common word with the message (s05).
 - **The comparison is incomplete.** Gemma 4 was unavailable (HTTP 503), so only one model was evaluated (N13). Groq was deferred (N10).
 
-Offline tests (no model): **226 passing, 2 expected failures** (the two known limitations under "Left out"). **37 of 37** expected memories in the frozen fixtures pass every gate rule, so the gate blocks none of them. The tests cover every gate rule and every forget path, plus the research edge cases from [S4](docs/reports/s4.md) to [S4d](docs/reports/s4d.md): planted memories, deletion confirmations, late extraction and cached data.
+Offline tests (no model): **245 passing, 0 expected failures**. **37 of 37** expected memories in the frozen fixtures pass every gate rule, so the gate blocks none of them. The tests cover every gate rule and every forget path, plus the research edge cases from [S4](docs/reports/s4.md) to [S4d](docs/reports/s4d.md): planted memories, deletion confirmations, late extraction and cached data.
 
 ## Cost and latency (measured)
 
@@ -232,11 +234,10 @@ The dev-only `replay` cache keeps replies until its folder is deleted.
 - **Cross-process delete notification.** An open chat sees deletes made in the same process only (X4). A real deployment needs a store event.
 - **Known limitations, measured but not fixed:**
   - Preference drift within a long chat (X14).
-  - One-off language requests are sometimes stored as lasting.
-  - Self-corrections such as "Jaipur, sorry, Jodhpur" are sometimes missed (both are marked as expected failures in `tests/test_s4_trust.py`; see below).
+  - One-off requests and self-corrections are now caught by local wording rules (P1, P3). Wording outside those rules still depends on the model.
 - **Batch extraction.** It would halve the extraction cost, but it was not wired in.
 
-## Queued for the next iteration (approved by Mayank, 9 Dec)
+## Built after the checkpoint (approved by Mayank, 9 Dec; queued earlier)
 
 1. **Self-corrections.** For "I moved to Jaipur, sorry, Jodhpur", save only the corrected value (Jodhpur), and only if the fact qualifies for memory at all. A test must show that "from Jaipur, now living in Jodhpur" keeps both roles: the hometown and the current city.
 2. **One-off language requests.** "Write this card in Spanish" means write this card in Spanish and save nothing. "Write all my cards in Spanish" supports a preference scoped to cards. Neither establishes Spanish proficiency. This pair is also kept as an interview note.
