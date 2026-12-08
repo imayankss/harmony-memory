@@ -188,6 +188,9 @@ def check(op, user_id, user_messages, store, chat_date: date):
         # A wrong update is worse than a missed one (N7): the new text must be about the same thing as the old.
         if not shares_a_word(fields["text"], target["text"]):
             return "reject", "update: new text is about something else than its target", None
+        merged = _new_topics(fields["text"], target["text"])
+        if merged:
+            return "reject", f"update: merges in another fact ({', '.join(sorted(merged))}); that is an ADD (F10)", None
         if target["kind"] == "preference" and not _same_scope(fields["scope"], target["scope"]):
             return "reject", "update: a preference for another scope is a new memory, not an update (G3)", None
         fields["id"] = target["id"]
@@ -202,3 +205,24 @@ def _same_scope(a, b):
     if a == b or b in GLOBAL_SCOPES:
         return True
     return scope_topic(a) is not None and scope_topic(a) == scope_topic(b)
+
+
+# F10 (Mayank, 9 Dec): extra topic words for the merge check only (retrieval keeps its own lexicon).
+MERGE_TOPICS = {"hours": set("open opens opening closed close hours monday tuesday wednesday thursday friday "
+                             "saturday sunday weekdays weekends".split()),
+                "address": set("street road avenue lane address".split())}
+
+
+def _new_topics(new, old):
+    """F10: topics that only the words an UPDATE adds are about. "Lives in Pune" merged into a job memory adds
+    "place"; an address and hours merged into "Runs a bakery" add "address" and "hours". A real update stays on
+    its target's topics ("miles" -> "kilometres" is still running)."""
+    from .retrieve import TOPIC_WORDS
+    lexicon = {**TOPIC_WORDS, **MERGE_TOPICS}
+    old_words = words(old)
+    added = {w for w in words(new) - old_words if not any(len(w) >= 5 and w[:5] == o[:5] for o in old_words)}
+
+    def topics_of(ws, text):
+        found = {t for t, vocab in lexicon.items() if ws & vocab}
+        return found | ({"hours"} if re.search(r"\d\s*(?:am|pm)\b", text, re.IGNORECASE) else set())
+    return topics_of(added, " ".join(added)) - topics_of(old_words, old)

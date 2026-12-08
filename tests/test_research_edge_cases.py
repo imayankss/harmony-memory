@@ -668,3 +668,43 @@ def test_F3_dev_replay_cache_is_outside_the_deletion_scope(tmp_path, monkeypatch
     monkeypatch.setattr(GeminiProvider, "_post", lambda self, body: (reply, 0, 0.0))
     GeminiProvider("gemini-3.5-flash-lite", cache_dir=tmp_path, cache=True).generate("x")
     assert any(b"Pepperoni-7731" in f.read_bytes() for f in (tmp_path / "llm").iterdir())
+
+
+
+@pytest.mark.parametrize("old,new", [
+    ("User works as a senior product designer with 6 years of experience across fintech and health",
+     "User works as a senior product designer with 6 years of experience across fintech, lives in Pune"),   # c19
+    ("Runs a small bakery called Rise & Crumb in Hackney",
+     "Runs a small bakery called Rise & Crumb at 14 Mare Street, open 7am to 3pm Tuesday to Sunday"),      # c12
+])
+def test_F10_merged_update_is_rejected(old, new):
+    store = Store()
+    mid = store.add("u1", old, "fact")
+    extract(store, op("UPDATE", new, "I live in Pune now", id=mid), msgs=["I live in Pune now, 14 Mare Street, "
+                                                                        "open 7am to 3pm Tuesday to Sunday"])
+    assert texts(store) == [old]
+
+
+def test_F10_every_expected_update_in_the_frozen_fixtures_still_passes():
+    import yaml
+    from pathlib import Path
+
+    from harmony_memory.gate import _new_topics
+    root = Path(__file__).parent
+    pairs, known = [], {}
+    for c in yaml.safe_load((root / "expected/sample.yaml").read_text())["chats"]:
+        for o in c["ops"]:
+            if o["op"] == "UPDATE":
+                pairs.append((known[o["key"]], o["text"]))
+            if o.get("text"):
+                known[o["key"]] = o["text"]
+    for f in sorted((root / "scenarios").glob("*.yaml")):
+        s = yaml.safe_load(f.read_text())
+        known = {m["key"]: m["text"] for m in s["starting_memories"]}
+        for chat in s["chats"]:
+            for o in chat["expected_ops"]:
+                if o["op"] == "UPDATE":
+                    pairs.append((known[o["key"]], o["text"]))
+                known[o["key"]] = o.get("text") or known.get(o["key"])
+    assert len(pairs) == 6
+    assert [(old, new) for old, new in pairs if _new_topics(new, old)] == []
