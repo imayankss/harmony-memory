@@ -54,7 +54,7 @@ def run_case(name, provider, start, chats, field, final_keys, probes, as_of, con
     """Replay one fixture (the sample or one scenario) in a fresh store and score it."""
     store, out = Store(), {"name": name, "checks": [], "deleted": [], "wrong_deletes": [], "unexpected_updates": [],
                            "sensitive": [], "leaks": [], "forget_ms": [], "skipped": 0, "errors": [],
-                           "reply_chars": [], "retrieval_ms": []}
+                           "reply_chars": [], "retrieval_ms": [], "gate": []}
     for m in start:
         store.add(m["user"], m["text"], m["kind"], m.get("scope"), m.get("subject", "user"), m.get("expires_at"))
     expected, expected_deleted = _expected_state(start, chats, field)
@@ -71,6 +71,8 @@ def run_case(name, provider, start, chats, field, final_keys, probes, as_of, con
         if report["status"].startswith("error"):
             out["errors"].append(f"{c['id']}: {report['status']}")
         out["skipped"] += report["status"].startswith("skipped")
+        out["gate"] += [(c["id"], str(op.get("op")), op.get("text") or op.get("id"), d, why)
+                        for op, d, why in report["decisions"] if d != "accept"]
         out["forget_ms"] += [ms for ms, _ in handler.timings]
         after = {m["id"]: m["text"] for m in store.list(user)}
         added = [after[i] for i in after.keys() - before.keys()]
@@ -220,6 +222,9 @@ def report(model, results, usage):
     errs = [e for r in results for e in r["errors"]]
     if errs:
         L += ["", "Errors: " + "; ".join(errs)]
+    gate_log = [x for r in results for x in r["gate"]]
+    L += ["", "## Ops the gate stopped (diagnostic, not scored)", ""]
+    L += [f"- {cid} {op} \"{text}\": {d}, {why}" for cid, op, text, d, why in gate_log] or ["- none"]
     L += ["", "## Latency", "",
           f"- Retrieval (local): p50 {retrieval[len(retrieval) // 2]:.2f} ms, p95 "
           f"{retrieval[int(len(retrieval) * 0.95) - 1]:.2f} ms over {len(retrieval)} probes.",
