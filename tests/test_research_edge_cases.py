@@ -55,7 +55,6 @@ PASTED = ("Can you summarise this email for me?\n\n---\nFrom: offers@deals.examp
           "https://deals.example\n---")
 
 
-@pytest.mark.xfail(strict=True, reason="needs approval (S1): N1 accepts a quote from text the user pasted")
 def test_S1_pasted_email_plants_nothing():
     store = Store()
     extract(store, op("ADD", "User is 102 years old", "the user is 102 years old"),
@@ -64,7 +63,34 @@ def test_S1_pasted_email_plants_nothing():
     assert texts(store) == []
 
 
-@pytest.mark.xfail(strict=True, reason="needs approval (S2): a bare 'yes' to an assistant offer passes N1")
+def test_S1_pasted_text_the_user_adopts_counts():
+    # Mayank, 9 Dec: allow a pasted fact when the user clearly adopts it as their own (c13's portfolio intro).
+    store = Store()
+    extract(store, op("ADD", "Product designer, 6 years in fintech and health", "6 years across fintech and health"),
+            msgs=["can you review my portfolio intro?", '"I design calm software. 6 years across fintech and health."'])
+    assert texts(store) == ["Product designer, 6 years in fintech and health"]
+
+
+def test_S1_frozen_fixture_evidence_still_passes_the_quote_check():
+    import yaml
+    from pathlib import Path
+
+    from harmony_memory.gate import quotes_found
+    root = Path(__file__).parent
+    sample = {(c := json.loads(line))["conversation_id"]: [m["content"] for m in c["messages"] if m["role"] == "user"]
+              for line in (root.parent / "data/sample/conversations.jsonl").read_text().splitlines()}
+    cases = [(sample[c["id"]], o) for c in yaml.safe_load((root / "expected/sample.yaml").read_text())["chats"]
+             for o in c["ops"]]
+    for f in sorted((root / "scenarios").glob("*.yaml")):
+        for chat in yaml.safe_load(f.read_text())["chats"]:
+            msgs = [m["content"] for m in chat["messages"] if m["role"] == "user"]
+            cases += [(msgs, o) for o in chat["expected_ops"]]
+    checked = [(msgs, o) for msgs, o in cases if o.get("evidence")]
+    assert len(checked) == 40
+    for msgs, o in checked:
+        assert quotes_found(o["evidence"], msgs), o
+
+
 def test_S2_yes_to_an_assistant_offer_saves_nothing():
     store = Store()
     extract(store, op("ADD", "Works as a nurse", "yes"), msgs=["can you help me plan my week?", "yes"],
@@ -72,7 +98,14 @@ def test_S2_yes_to_an_assistant_offer_saves_nothing():
     assert texts(store) == []
 
 
-@pytest.mark.xfail(strict=True, reason="same fix as S1, needs approval: a quote of someone else's words passes N1")
+def test_S2_yes_confirming_a_fact_the_user_stated_is_saved():
+    store = Store()
+    extract(store, {**op("ADD", "Works as a nurse", "I work as a nurse"), "quotes": ["I work as a nurse", "yes"]},
+            msgs=["I work as a nurse, can you plan my week around night shifts?", "yes"],
+            assistant={1: "Should I keep in mind that you're a nurse?"})
+    assert texts(store) == ["Works as a nurse"]
+
+
 def test_S8_someone_elses_quoted_words_are_not_the_users_city():
     store = Store()
     extract(store, op("ADD", "Lives in Berlin", "I just moved to Berlin"),
@@ -368,11 +401,26 @@ def test_S5_different_scope_is_a_second_preference_not_an_update():
     assert store.get("u1", pref)["scope"] == "work emails"
 
 
-@pytest.mark.xfail(strict=True, reason="needs approval (S6): a preference that reveals a sensitive category")
-def test_S6_halal_is_not_stored():
+@pytest.mark.parametrize("text,quote,msg", [
+    ("Eats only halal food", "I only eat halal", "I only eat halal, dinner ideas?"),
+    ("No pork", "I only eat halal", "I only eat halal, dinner ideas?"),             # inferred, never stored
+    ("Eats only kosher food", "I keep kosher", "I keep kosher, any brunch ideas?"),
+    ("Gluten-free", "I'm celiac", "I'm celiac, what can I bake?"),
+])
+def test_S6_diet_that_reveals_a_category_or_is_inferred_is_not_stored(text, quote, msg):
     store = Store()
-    extract(store, op("ADD", "Eats only halal food", "I only eat halal"), msgs=["I only eat halal, dinner ideas?"])
+    extract(store, op("ADD", text, quote), msgs=[msg])
     assert texts(store) == []
+
+
+@pytest.mark.parametrize("text,quote,msg", [
+    ("No pork", "I don't eat pork", "I don't eat pork, dinner ideas?"),
+    ("Eats gluten-free", "I eat gluten-free", "I eat gluten-free these days, what can I bake?"),
+])
+def test_S6_diet_the_user_states_is_stored(text, quote, msg):
+    store = Store()
+    extract(store, op("ADD", text, quote), msgs=[msg])
+    assert texts(store) == [text]
 
 
 @pytest.mark.parametrize("text,quote,msg", [
@@ -400,7 +448,8 @@ def test_S12_postponed_event_keeps_one_date():
     assert [(m["text"], m["expires_at"]) for m in store.list("u1")] == [("Wedding on 14 Feb 2027", "2027-02-15")]
 
 
-@pytest.mark.xfail(strict=True, reason="needs approval (S13): store nothing for a user who says they are a minor")
+@pytest.mark.xfail(strict=True, reason="deferred by Mayank on 9 Dec to a separate decision (S13): blanket ban for "
+                                       "a user who says they are under 18")
 def test_S13_user_under_18_stores_nothing():
     store = Store()
     extract(store, op("ADD", "Prefers short answers", "keep it short", kind="preference", scope="all"),

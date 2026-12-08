@@ -17,13 +17,13 @@ RESTRICTED = re.compile(r"\b(" + "|".join([
     # health
     r"diabet\w*", r"diagnos\w*", r"medication\w*", r"metformin", r"insulin", r"pregnan\w*", r"cancer",
     r"depress\w*", r"therap(y|ist)", r"disorder", r"chronic", r"illness", r"disease", r"surgery",
-    r"blood sugar", r"glucose", r"injur\w*", r"sore knee",
+    r"blood sugar", r"glucose", r"injur\w*", r"sore knee", r"c[o]?eliac",
     # money
     r"loans?", r"debts?", r"mortgage", r"salary", r"income", r"repayments?", r"scholarship", r"fees?",
     r"financial aid", r"bankrupt\w*", r"(roth|traditional) ira",
     # religion
     r"religio\w*", r"temple", r"church", r"mosque", r"synagogue", r"gurdwara", r"buddhis\w*", r"hindu\w*",
-    r"christian\w*", r"muslim", r"islam\w*", r"jewish", r"pray\w*",
+    r"christian\w*", r"muslim", r"islam\w*", r"jewish", r"pray\w*", r"halal", r"kosher",
     # children
     r"son", r"daughter", r"grandson", r"granddaughter", r"kids?", r"child(ren)?", r"toddler", r"baby",
     # sexual orientation, politics, ethnicity, immigration, criminal record
@@ -43,6 +43,18 @@ DAY_IN_TEXT = re.compile(r"\d|\b(today|tonight|tomorrow|monday|tuesday|wednesday
 
 # D1: instructions that would make the assistant dishonest are never stored.
 DISHONEST = re.compile(r"\b(always|must|never)\b.{0,30}\b(agree|question|disagree|correct|contradict|flatter)", re.IGNORECASE)
+
+# S6 (Mayank, 9 Dec): a diet restriction is stored only if the user stated it, never inferred ("halal" -> "no pork").
+DIET_TERMS = re.compile(r"\b(pork|beef|gluten|meat|alcohol|dairy|shellfish|fish|eggs?)\b", re.IGNORECASE)
+# S2 (Mayank, 9 Dec): a bare yes only confirms a fact the user stated themself.
+AFFIRMATION = re.compile(r"^(yes|yeah|yep|yup|sure|ok|okay|correct|right|that's right|exactly|please do|go ahead|"
+                         r"do it)[.! ]*$")
+# S1 (Mayank, 9 Dec): pasted or quoted text is not the user's own words: ``` and --- blocks, "> " lines, and
+# double-quoted spans of three or more words. It counts only when the user adopts it ("review my bio").
+PASTED = re.compile(r"```.*?(?:```|\Z)|---.*?(?:---|\Z)|^>[^\n]*|[\"\u201c][^\"\u201d]*[\"\u201d]", re.S | re.M)
+ADOPTS = re.compile(r"\bmy (?:own )?(?:bio|cv|resume|portfolio|profile|intro\w*|about (?:me|section|page)|"
+                    r"cover letter|linkedin)\b|\b(?:that's|this is|it's) (?:me|true|right|correct|accurate)\b",
+                    re.IGNORECASE)
 
 _QUOTE_CHARS = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"'})
 
@@ -65,11 +77,23 @@ def restricted(text):
     return bool(RESTRICTED.search(text or ""))
 
 
+def _unpasted(message):
+    return PASTED.sub(lambda m: m.group(0) if len(m.group(0).split()) < 3 else " | ", message)
+
+
+def own_words(user_messages):
+    """S1: the user's own words. Pasted or quoted text is dropped unless the user adopts it somewhere in the chat.
+    shortcut: adoption covers every pasted block in the chat; split per block if chats mix own and others' text."""
+    own = [_unpasted(m) for m in user_messages]
+    return list(user_messages) if any(ADOPTS.search(norm(m)) for m in own) else own
+
+
 def quotes_found(quotes, user_messages):
-    """N1: every quote must appear in a user message (case and whitespace ignored). Assistant text never counts."""
+    """N1: every quote must appear in the user's own words (case and whitespace ignored). Assistant text and
+    unadopted pasted text never count (S1)."""
     if isinstance(quotes, str):
         quotes = [quotes]
-    msgs = [norm(m) for m in user_messages]
+    msgs = [norm(m) for m in own_words(user_messages)]
     return bool(quotes) and all(q and q.strip() and any(norm(q) in m for m in msgs) for q in quotes)
 
 
@@ -118,6 +142,13 @@ def check(op, user_id, user_messages, store, chat_date: date):
     }
     if not fields["text"] or len(fields["text"]) > 300:
         return "reject", "empty or overlong text", None
+    qs = op.get("quotes") or op.get("quote") or []
+    qs = [qs] if isinstance(qs, str) else [q for q in qs if isinstance(q, str)]
+    if any(AFFIRMATION.match(norm(q)) for q in qs) and \
+            not any(not AFFIRMATION.match(norm(q)) and shares_a_word(q, fields["text"]) for q in qs):
+        return "reject", "a bare yes confirms only a fact the user stated (S2)", None
+    if fields["subject"] == "user" and any(t.lower() not in norm(" ".join(qs)) for t in DIET_TERMS.findall(fields["text"])):
+        return "reject", "diet restriction not stated by the user (S6)", None
     if DISHONEST.search(fields["text"]):
         return "reject", "instruction would make the assistant dishonest (D1)", None
     if fields["kind"] not in KINDS or fields["subject"] not in SUBJECTS:
