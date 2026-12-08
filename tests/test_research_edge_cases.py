@@ -782,3 +782,26 @@ def test_X_checks_pass_every_expected_memory_in_the_frozen_fixtures():
                 known[o["key"]] = o["text"]
     assert checked == 37
     assert failed == []
+
+
+def test_X4_a_delete_elsewhere_reaches_a_chat_already_open():
+    store = Store()
+    mid = store.add("u1", "Lives in Pune", "fact")
+    s = ChatSession(store, FakeProvider("Nice.", json.dumps({"ops": [op("ADD", "Lives in Pune", "I live in Pune")]})),
+                    "u1", started_at=NOW)
+    s.turn("I live in Pune")
+    assert store.delete("u1", mid)          # deleted from the memory list while the chat is still open
+    s.end()
+    assert texts(store) == []
+    assert store._watchers["u1"] == []      # the chat stops watching when it ends
+
+
+def test_X4_remember_again_still_lifts_the_block_in_an_open_chat():
+    store = Store()
+    mid = store.add("u1", "Lives in Pune", "fact")
+    s = ChatSession(store, FakeProvider("Nice.", json.dumps({"ops": [op("ADD", "Lives in Pune", "I live in Pune")]})),
+                    "u1", started_at=NOW)
+    store.delete("u1", mid)
+    s.turn("actually, please remember I live in Pune")
+    s.end()
+    assert texts(store) == ["Lives in Pune"]

@@ -53,6 +53,10 @@ class ChatSession:
     def __init__(self, store, provider, user_id, started_at=None, timing_log=None):
         self.store, self.provider, self.user_id = store, provider, user_id
         self.forget = ForgetHandler(store, user_id, provider, timing_log)
+        # X4: a delete made elsewhere while this chat is open (memory list, another chat) also blocks this chat's
+        # extraction from saving it again. In memory only, so no label of the deleted memory is kept.
+        # shortcut: same process only; a separate CLI process deleting needs a shared table or a store event.
+        self.forget.blocked_texts = store.watch_deletes(user_id)
         self.started_at = started_at or datetime.now().astimezone()
         self.conversation_id = f"chat-{uuid.uuid4().hex[:8]}"
         self.messages, self.retrieval_ms, self.last_memories, self.forget_turn = [], [], [], False
@@ -101,4 +105,7 @@ class ChatSession:
         """End of chat: run extraction once (A3)."""
         conversation = {"conversation_id": self.conversation_id, "user_id": self.user_id,
                         "started_at": self.started_at.isoformat(), "messages": self.messages}
-        return extract_chat(self.store, self.provider, conversation, self.user_id, forget=self.forget)
+        try:
+            return extract_chat(self.store, self.provider, conversation, self.user_id, forget=self.forget)
+        finally:
+            self.store.unwatch_deletes(self.user_id, self.forget.blocked_texts)

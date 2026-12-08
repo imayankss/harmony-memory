@@ -150,7 +150,7 @@ class ForgetHandler:
         else:
             if self.blocked_texts and REMEMBER_AGAIN.search(text):
                 # F7: a later explicit "remember" lifts the block for what it names.
-                self.blocked_texts = [b for b in self.blocked_texts if not shares_a_word(b, text)]
+                self.blocked_texts[:] = [b for b in self.blocked_texts if not shares_a_word(b, text)]  # X4 watcher
             return None
         self.blocked_msg_idx.add(idx)  # a forget or confirmation turn is never extracted
         ms = (time.perf_counter() - started) * 1000
