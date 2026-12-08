@@ -107,7 +107,7 @@ def test_s03_forget_japanese_keeps_spelling_and_blocks_relearning():
     h = replay_forget_turns(store, p, chat, "h3")
     extract_chat(store, p, chat, "h3", forget=h)
     assert {m["id"] for m in store.list("h3")} == {ids["h3.football"], ids["h3.spelling"]}
-    assert "I'm still around N4" not in p.prompts[0]
+    assert not any("still around N4" in q for q in p.prompts)  # here every message was blocked: no call at all
 
 
 def test_s04_ambiguous_forget_asks_hides_then_deletes_the_named_one():
