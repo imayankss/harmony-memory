@@ -257,7 +257,7 @@ def test_delete_must_match_the_requested_topic(store):
     mid = store.add("u1", "Prefers short answers", "preference")
     op = {"op": "DELETE", "id": mid, "quotes": ["Forget that I volunteer at the temple"]}
     r = run(store, FakeProvider(reply(op)), chat(["Forget that I volunteer at the temple. I don't want that stored."]))
-    assert r["decisions"][0][1] == "reject" and store.get("u1", mid)
+    assert r["decisions"][0][1] == "clarify" and store.get("u1", mid)
 
 
 def test_event_month_without_a_day_is_not_a_clear_end_date(store):

@@ -74,7 +74,9 @@ def quotes_found(quotes, user_messages):
 
 
 def check(op, user_id, user_messages, store, chat_date: date):
-    """Return (decision, reason, fields). decision is 'accept', 'reject' or 'skip' (uncertain label)."""
+    """Return (decision, reason, fields). decision is 'accept', 'reject', 'skip' (uncertain label)
+    or 'clarify' (a delete whose target doesn't match the user's words: nothing is deleted, and the chat flow asks
+    the user to confirm the named memory, per Mayank's ruling of 8 Dec)."""
     kind_of_op = str(op.get("op", "")).upper().replace(" ", "_")
     if kind_of_op not in {"ADD", "UPDATE", "DELETE", "NO_CHANGE"}:
         return "reject", f"unknown op {op.get('op')!r}", None
@@ -94,7 +96,7 @@ def check(op, user_id, user_messages, store, chat_date: date):
         # A wrong deletion is worse than a missed one (N7): the request must name the memory's topic.
         q = op.get("quotes") or op.get("quote") or []
         if not shares_a_word(" ".join([q] if isinstance(q, str) else q), target["text"]):
-            return "reject", "delete: the user's words don't match this memory", None
+            return "clarify", "delete: the user's words don't match this memory; ask first", {"id": target["id"]}
         return "accept", "delete supported by the user's words", {"id": target["id"]}
 
     about = op.get("about", "user")
