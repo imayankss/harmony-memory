@@ -99,6 +99,7 @@ Tasks
 - Report: pass counts per area, sensitive writes, wrong deletions, cross-user leaks, the four end-to-end behaviours, forget turns over 300 ms.
 - Cost per N8 with the usage assumption and the two sensitivity lines.
 - Choose the cheapest model that passes N7.
+- Report measured cost next to missed memories and wrong updates; count a cost saving (N11) only if that run still passes N7 (Mayank, 8 Dec).
 
 Verify
 - One command prints the report for both models; failures stay visible.
