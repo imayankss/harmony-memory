@@ -80,6 +80,28 @@ def memories(args):
         print("deleted" if args.id and store.delete(args.user, args.id) else "not found")
 
 
+def evaluate(args):
+    import shutil
+    from pathlib import Path
+
+    from . import evaluate as ev
+
+    cache = Path(args.cache_dir)
+    shutil.rmtree(cache, ignore_errors=True)  # every call is real, so the token counts are measured
+    usage_file = cache / "usage.jsonl"
+    provider = GeminiProvider(args.model, cache_dir=cache)
+    results = []
+    for case in ev.load_fixtures():
+        print(f"running {case[0]} ...", file=sys.stderr)
+        results.append(ev.run_case(case[0], provider, *case[1:]))
+    usage = [json.loads(line) for line in usage_file.read_text().splitlines()] if usage_file.exists() else []
+    text, ok = ev.report(args.model, results, usage)
+    print(text)
+    if args.out:
+        Path(args.out).write_text(text + "\n")
+    sys.exit(0 if ok else 1)
+
+
 def main():
     p = argparse.ArgumentParser(prog="harmony_memory")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -98,8 +120,12 @@ def main():
     m.add_argument("id", nargs="?", help="memory ID, for delete")
     m.add_argument("--user", required=True, help="the app's user ID")
     m.add_argument("--db", default="memory.db")
+    e = sub.add_parser("eval", help="replay the sample and the 8 scenarios, score them and estimate cost")
+    e.add_argument("--model", choices=list(MODELS), default="gemini-3.5-flash-lite")
+    e.add_argument("--cache-dir", default=".cache/eval", help="use a fresh one to measure real token counts")
+    e.add_argument("--out", help="also write the report to this file")
     args = p.parse_args()
-    {"replay": replay, "chat": chat, "memories": memories}[args.cmd](args)
+    {"replay": replay, "chat": chat, "memories": memories, "eval": evaluate}[args.cmd](args)
 
 
 if __name__ == "__main__":
