@@ -114,6 +114,10 @@ def extract_chat(store, provider, conversation, user_id, forget=None):
         return {"status": "already processed", "decisions": [], "applied": 0}
     started = datetime.fromisoformat(conversation["started_at"])
     user_msgs = [m["content"] for m in conversation["messages"] if m["role"] == "user"]
+    if any(gate.says_under_18(m) for m in user_msgs):
+        # Under 18 (Mayank, 9 Dec): adults-only demo; no model call and nothing saved, the age included.
+        store.mark_processed(user_id, cid)
+        return {"status": "skipped: the speaker is under 18 (adults-only demo)", "decisions": [], "applied": 0}
     store.purge_expired(user_id, started.date())
     blocked_texts = []
     if forget:

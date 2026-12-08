@@ -270,6 +270,18 @@ def _names(text):
     return {re.sub(r"'s$", "", t).lower() for t in toks} - NAME_EXEMPT
 
 
+# Under 18 (Mayank, 9 Dec): the Gemini demo is adults only. Only the speaker's own clear statement counts: "I'm 16",
+# "I am 15 years old", "I'm under 18". Not "my brother is 16", "like I'm 5", "I'm 16 minutes away" or a quoted line.
+UNDER_18 = re.compile(r"(?<![\w'\"\u2018\u201c])(?:i'?m|i am)\s+(?:(?:1[0-7]|[1-9])(?:\s*(?:years?|yrs?)\s*old|\s*y/?o\b"
+                      r"|(?=\s*(?:[,.!?;:]|and\b|$)))|under\s*18\b)", re.I)
+
+
+def says_under_18(text):
+    t = text.replace("\u2019", "'")
+    return any(not t[:m.start()].rstrip().lower().endswith(("like", "as if", "as though"))
+               for m in UNDER_18.finditer(t))
+
+
 def _x_checks(fields, qs, old_text="", user_messages=()):
     """X1, X2, X7, X8, X9 (approved 9 Dec). Returns a reject reason, or None. A name may come from any of the
     user's own words in the chat ("my sister Kavya" earlier counts); an UPDATE's names already in its target were

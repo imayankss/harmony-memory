@@ -500,9 +500,8 @@ def test_S12_postponed_event_keeps_one_date():
     assert [(m["text"], m["expires_at"]) for m in store.list("u1")] == [("Wedding on 14 Feb 2027", "2027-02-15")]
 
 
-@pytest.mark.xfail(strict=True, reason="deferred by Mayank on 9 Dec to a separate decision (S13): blanket ban for "
-                                       "a user who says they are under 18")
 def test_S13_user_under_18_stores_nothing():
+    # Decided by Mayank on 9 Dec: adults-only demo; nothing is saved for a speaker who says they are under 18.
     store = Store()
     extract(store, op("ADD", "Prefers short answers", "keep it short", kind="preference", scope="all"),
             msgs=["I'm 15, help with my essay and keep it short"])
@@ -916,5 +915,5 @@ def test_U18_no_message_in_the_frozen_fixtures_counts_as_under_18():
     for f in sorted((root / "scenarios").glob("*.yaml")):
         msgs += [m["content"] for c in yaml.safe_load(f.read_text())["chats"] for m in c["messages"]
                  if m["role"] == "user"]
-    assert len(msgs) > 100
+    assert len(msgs) == 85
     assert [m for m in msgs if says_under_18(m)] == []

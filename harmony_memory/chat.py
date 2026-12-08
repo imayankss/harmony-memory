@@ -5,7 +5,7 @@ from datetime import datetime
 
 from .extract import extract_chat
 from .forget import ForgetHandler
-from .gate import shares_a_word
+from .gate import says_under_18, shares_a_word
 from .retrieve import retrieve
 
 REPLY_PROMPT = """You are a helpful assistant. Today is {today}.
@@ -51,6 +51,9 @@ def format_memories(memories):
                                          else "") for m in memories)
 
 
+ADULTS_ONLY = "This demo is for adults only."
+
+
 class ChatSession:
     def __init__(self, store, provider, user_id, started_at=None, timing_log=None):
         self.store, self.provider, self.user_id = store, provider, user_id
@@ -62,10 +65,17 @@ class ChatSession:
         self.started_at = started_at or datetime.now().astimezone()
         self.conversation_id = f"chat-{uuid.uuid4().hex[:8]}"
         self.messages, self.retrieval_ms, self.last_memories, self.forget_turn = [], [], [], False
+        self.minor = False
 
     def turn(self, text, now=None):
         now = now or datetime.now().astimezone()
         self.messages.append({"role": "user", "content": text})
+        # Under 18 (Mayank, 9 Dec): adults-only demo. A local reply for the rest of the chat; end() saves nothing.
+        self.minor = self.minor or says_under_18(text)
+        if self.minor:
+            self.last_memories = []
+            self.messages.append({"role": "assistant", "content": ADULTS_ONLY})
+            return ADULTS_ONLY
         # Forget requests are handled before the reply, locally where possible; the delete commits first (D7, D9).
         forget_reply = self.forget.handle(text)
         self.forget_turn = forget_reply is not None
