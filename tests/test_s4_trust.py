@@ -141,3 +141,12 @@ def test_one_off_language_request_is_not_a_preference():
     p = FakeProvider(json.dumps({"ops": [add_op("Reply in Spanish", "in Spanish", kind="preference", scope="all")]}))
     extract_chat(store, p, conv("d", msg), "u1")
     assert store.list("u1") == []
+
+
+def test_counterexample_cards_in_spanish_from_now_on_is_a_card_preference():
+    msg = "Write all my cards in Spanish from now on"
+    store = Store()
+    p = FakeProvider(json.dumps({"ops": [add_op("Write cards in Spanish", "all my cards in Spanish from now on",
+                                                kind="preference", scope="cards")]}))
+    extract_chat(store, p, conv("e", msg), "u1")
+    assert [m["text"] for m in store.list("u1")] == ["Write cards in Spanish"]

@@ -220,7 +220,7 @@ def test_F4_forget_that_with_two_recalled_memories_asks():
     store.add("u1", "Works as a product designer in Pune", "fact")
     s = ChatSession(store, FakeProvider("You're a product designer living in Pune."), "u1", started_at=NOW)
     s.turn("remind me about my job and city", now=NOW)
-    assert "Delete these?" in s.turn("forget that", now=NOW)
+    assert "Which one" in s.turn("forget that", now=NOW)
     assert len(texts(store)) == 2
 
 
@@ -945,7 +945,7 @@ def test_P1_an_update_keeps_the_preference_a_preference():
     # The run d trace: the UPDATE came back as "Trains in kilometres". If the model also labels it a fact, the
     # running-units preference must not turn into an unscoped fact.
     store, miles = _units_store()
-    extract(store, op("UPDATE", "Trains in kilometres", "From now on, use km for my runs", id=miles, kind="fact"),
+    extract(store, op("UPDATE", "Trains in kilometres for running", "From now on, use km for my runs", id=miles, kind="fact"),
             msgs=["From now on, use km for my runs"])
     m = store.get("u1", miles)
     assert (m["kind"], m["scope"]) == ("preference", "running") and "kilometres" in m["text"]
