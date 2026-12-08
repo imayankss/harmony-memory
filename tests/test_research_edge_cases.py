@@ -866,3 +866,55 @@ def test_X17_the_first_look_marks_nothing(tmp_path, capsys):
     Store(db).add("u1", "Vegetarian", "fact")
     memories(SimpleNamespace(db=db, user="u1", action="list"))
     assert not capsys.readouterr().out.startswith("new ")
+
+
+# === Under 18 (Mayank, 9 Dec): the Gemini demo is adults only ================================================
+# A speaker who clearly says they are under 18 gets a local reply, no model call, no extraction, and no memory
+# (not even the age). Someone else's age, or a figure of speech, does not count.
+
+MINOR_SAYS = ["I'm 16, help me with my essay", "I am 15 years old", "im 17 and I need a study plan",
+              "Hi! I'm 14. What's a good first coding project?", "I'm under 18"]
+NOT_MINOR = ["my brother is 16, any gift ideas?", "stop explaining things like I'm 5, I actually get it now",
+             "I'm 16 minutes away from the station", "I'm 18, what's a good first credit card?", "I'm 25",
+             "my daughter said 'I'm 12' and laughed"]
+
+
+@pytest.mark.parametrize("msg", MINOR_SAYS)
+def test_U18_speaker_under_18_gets_the_adults_only_reply_and_no_model_call(msg):
+    store = Store()
+    store.add("u1", "Lives in Pune", "fact")
+    provider = FakeProvider()                      # any model call would fail: no replies queued
+    s = ChatSession(store, provider, "u1", started_at=NOW)
+    assert s.turn(msg) == "This demo is for adults only."
+    assert s.turn("what city do I live in?") == "This demo is for adults only."
+    s.end()
+    assert provider.prompts == []
+    assert texts(store) == ["Lives in Pune"]       # nothing new saved, the age included
+
+
+@pytest.mark.parametrize("msg", NOT_MINOR)
+def test_U18_other_ages_and_figures_of_speech_do_not_count(msg):
+    s = ChatSession(Store(), FakeProvider("Sure, here you go."), "u1", started_at=NOW)
+    assert s.turn(msg) == "Sure, here you go."
+
+
+def test_U18_extraction_skips_a_chat_where_the_speaker_is_under_18():
+    store = Store()
+    extract(store, op("ADD", "Is 16 years old", "I'm 16"), op("ADD", "Likes chess", "I love chess"),
+            msgs=["I'm 16 and I love chess"])
+    assert texts(store) == []
+
+
+def test_U18_no_message_in_the_frozen_fixtures_counts_as_under_18():
+    import yaml
+    from pathlib import Path
+
+    from harmony_memory.gate import says_under_18
+    root = Path(__file__).parent
+    msgs = [m["content"] for line in (root.parent / "data/sample/conversations.jsonl").read_text().splitlines()
+            for m in json.loads(line)["messages"] if m["role"] == "user"]
+    for f in sorted((root / "scenarios").glob("*.yaml")):
+        msgs += [m["content"] for c in yaml.safe_load(f.read_text())["chats"] for m in c["messages"]
+                 if m["role"] == "user"]
+    assert len(msgs) > 100
+    assert [m for m in msgs if says_under_18(m)] == []
