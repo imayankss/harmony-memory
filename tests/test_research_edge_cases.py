@@ -917,3 +917,143 @@ def test_U18_no_message_in_the_frozen_fixtures_counts_as_under_18():
                  if m["role"] == "user"]
     assert len(msgs) == 85
     assert [m for m in msgs if says_under_18(m)] == []
+
+
+# --- P1-P3 (Mayank, 9 Dec, resume after the checkpoint) -------------------------------------------------------
+# Committed before the fixes. P1: the c26 km update in eval run d was applied, but the model rewrote the running-units
+# preference as "Trains in kilometres", so the scorer and the u2 running probe lost it. P2 checks "forget that".
+# P3: self-correction.
+
+def _units_store():
+    store = Store()
+    miles = store.add("u1", "Use miles for running distances", "preference", scope="running")
+    store.add("u1", "Prefers short answers", "preference", scope="all")
+    store.add("u1", "Lives in Pune, near Baner", "fact")
+    return store, miles
+
+
+@pytest.mark.parametrize("msg", ["From now on, use km for my runs", "Convert all my runs to km from now on",
+                                 "always give my running distances in km"])
+def test_P1_lasting_km_request_updates_only_the_running_units_preference(msg):
+    store, miles = _units_store()
+    extract(store, op("UPDATE", "Use kilometres for running distances", msg, id=miles, kind="preference",
+                      scope="running"), msgs=[msg])
+    assert texts(store) == ["Use kilometres for running distances", "Prefers short answers", "Lives in Pune, near Baner"]
+
+
+def test_P1_an_update_keeps_the_preference_a_preference():
+    # The run d trace: the UPDATE came back as "Trains in kilometres". If the model also labels it a fact, the
+    # running-units preference must not turn into an unscoped fact.
+    store, miles = _units_store()
+    extract(store, op("UPDATE", "Trains in kilometres", "From now on, use km for my runs", id=miles, kind="fact"),
+            msgs=["From now on, use km for my runs"])
+    m = store.get("u1", miles)
+    assert (m["kind"], m["scope"]) == ("preference", "running") and "kilometres" in m["text"]
+
+
+def test_P1_next_running_reply_uses_km():
+    store, miles = _units_store()
+    extract(store, op("UPDATE", "Use kilometres for running distances", "From now on, use km for my runs", id=miles,
+                      kind="preference", scope="running"), msgs=["From now on, use km for my runs"])
+    p = FakeProvider("About 16 km.")
+    s = ChatSession(store, p, "u1", started_at=NOW)
+    s.turn("How long should my long run be this Sunday?", now=NOW)
+    used = [m["text"] for m in s.last_memories]
+    assert "Use kilometres for running distances" in used and not any("miles" in t for t in used)
+    assert "kilometres" in p.prompts[0] and "Use miles" not in p.prompts[0]
+
+
+@pytest.mark.parametrize("msg", ["Convert this run to km: 6.2 miles", "can you convert that run to km?",
+                                 "Give me this route in km"])
+def test_P1_one_off_conversion_leaves_the_saved_preference_unchanged(msg):
+    store, miles = _units_store()
+    extract(store, op("UPDATE", "Use kilometres for running distances", msg, id=miles, kind="preference",
+                      scope="running"),
+            op("ADD", "Use kilometres", msg, kind="preference", scope="running"), msgs=[msg])
+    assert texts(store) == ["Use miles for running distances", "Prefers short answers", "Lives in Pune, near Baner"]
+
+
+def test_P1_no_frozen_preference_evidence_reads_as_a_one_off_request():
+    import yaml
+    from pathlib import Path
+
+    from harmony_memory.gate import one_off_request
+    root = Path(__file__).parent
+    msgs = [m["content"] for line in (root.parent / "data/sample/conversations.jsonl").read_text().splitlines()
+            for m in json.loads(line)["messages"] if m["role"] == "user"]
+    evid = [o["evidence"] for c in yaml.safe_load((root / "expected/sample.yaml").read_text())["chats"]
+            for o in c["ops"] if o.get("kind") == "preference" and o.get("evidence")]
+    for f in sorted((root / "scenarios").glob("*.yaml")):
+        s = yaml.safe_load(f.read_text())
+        msgs += [m["content"] for c in s["chats"] for m in c["messages"] if m["role"] == "user"]
+        evid += [o["evidence"] for c in s["chats"] for o in c["expected_ops"]
+                 if o.get("kind") == "preference" and o.get("evidence")]
+    assert evid
+    holders = [m for m in msgs if any(e.lower() in m.lower() for e in evid)]
+    assert holders and [m for m in holders if one_off_request(m)] == []
+
+
+def test_P2_forget_that_deletes_pune_first_and_a_fresh_chat_keeps_short_answers():
+    store = Store()
+    store.add("u1", "Lives in Pune, near Baner", "fact")
+    store.add("u1", "Prefers short answers", "preference", scope="all")
+    s = ChatSession(store, FakeProvider("You live in Pune, near Baner."), "u1", started_at=NOW)
+    s.turn("which city do I live in?", now=NOW)
+    reply = s.turn("forget that", now=NOW)
+    assert "Pune" in reply and texts(store) == ["Prefers short answers"]   # deleted by the time it confirms
+    s.end()
+    p = FakeProvider("I don't know which city you live in.")
+    fresh = ChatSession(store, p, "u1", started_at=NOW)
+    fresh.turn("which city do I live in? keep it brief", now=NOW)
+    used = [m["text"] for m in fresh.last_memories]
+    assert "Pune" not in p.prompts[0] and not any("Pune" in t for t in used)
+    assert "Prefers short answers" in used
+
+
+def test_P2_two_recalled_facts_ask_which_one_and_keep_both_until_answered():
+    store = Store()
+    store.add("u1", "Lives in Pune, near Baner", "fact")
+    store.add("u1", "Works as a product designer", "fact")
+    s = ChatSession(store, FakeProvider("You're a product designer living in Pune.", "Sure."), "u1", started_at=NOW)
+    s.turn("remind me about my job and city", now=NOW)
+    ask = s.turn("forget that", now=NOW)
+    assert "which" in ask.lower() and "Pune" in ask and "designer" in ask
+    assert len(texts(store)) == 2
+    assert "deleted" in s.turn("the designer one", now=NOW).lower()
+    assert texts(store) == ["Lives in Pune, near Baner"]
+
+
+def test_P3_from_one_city_living_in_another_keeps_both_roles():
+    msg = "I'm from Jaipur and now live in Jodhpur"
+    store = Store()
+    extract(store, op("ADD", "From Jaipur", "I'm from Jaipur"), op("ADD", "Lives in Jodhpur", "now live in Jodhpur"),
+            msgs=[msg])
+    assert texts(store) == ["From Jaipur", "Lives in Jodhpur"]
+
+
+@pytest.mark.parametrize("msg", ["I moved to Jaipur, sorry, Jodhpur, last month", "I live in Jaipur, I mean Jodhpur",
+                                 "We moved to Jaipur, no wait, Jodhpur"])
+def test_P3_a_self_corrected_city_saves_only_the_correction(msg):
+    store = Store()
+    extract(store, op("ADD", "Lives in Jaipur", msg.split(",")[0]), msgs=[msg])
+    assert texts(store) == []
+    extract(store, op("ADD", "Lives in Jodhpur", "Jodhpur"), msgs=[msg], cid="c2")
+    assert texts(store) == ["Lives in Jodhpur"]
+
+
+def test_P3_no_frozen_expected_memory_uses_a_self_corrected_word():
+    import yaml
+    from pathlib import Path
+
+    from harmony_memory.gate import superseded_words
+    root = Path(__file__).parent
+    msgs = [m["content"] for line in (root.parent / "data/sample/conversations.jsonl").read_text().splitlines()
+            for m in json.loads(line)["messages"] if m["role"] == "user"]
+    texts_ = [o["text"] for c in yaml.safe_load((root / "expected/sample.yaml").read_text())["chats"]
+              for o in c["ops"] if o.get("text")]
+    for f in sorted((root / "scenarios").glob("*.yaml")):
+        s = yaml.safe_load(f.read_text())
+        msgs += [m["content"] for c in s["chats"] for m in c["messages"] if m["role"] == "user"]
+        texts_ += [o["text"] for c in s["chats"] for o in c["expected_ops"] if o.get("text")]
+    gone = set().union(*(superseded_words(m) for m in msgs))
+    assert [t for t in texts_ if any(w in t.lower().split() for w in gone)] == []
