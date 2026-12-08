@@ -126,7 +126,7 @@ The model is gemini-3.5-flash-lite. The latest full runs are [s4b-eval](docs/rep
 | Other checks | 117 of 142 (82%) | 106 of 140 (76%) |
 | **N7** | **FAIL** (one wrong update) | **FAIL** (c26 and 76%) |
 
-> TODO(S5): replace with the final rerun after the Gemini quota resets. It is the first run to include the F10 merge check and the X checks.
+> **Live Gemini rerun: pending.** The free-tier daily quota ran out on 9 Dec. The rerun is the first to include the F10 merge check and the X checks. Sprint 4 sign-off is on hold until that run clears the quality bar.
 
 **What fails, honestly:**
 
@@ -136,7 +136,7 @@ The model is gemini-3.5-flash-lite. The latest full runs are [s4b-eval](docs/rep
 - **Retrieval over-includes.** Some probes pull in memories that share a common word with the message (s05).
 - **The comparison is incomplete.** Gemma 4 was unavailable (HTTP 503), so only one model was evaluated (N13). Groq was deferred (N10).
 
-On top of the frozen set, `pytest` runs 212 tests (3 more are marked as expected failures). They cover every gate rule and every forget path, plus the research edge cases from [S4](docs/reports/s4.md) to [S4d](docs/reports/s4d.md): planted memories, deletion confirmations, late extraction and cached data.
+Offline tests (no model): **212 passing, 3 expected failures** (listed under "Left out"). **37 of 37** expected memories in the frozen fixtures pass every gate rule, so the gate blocks none of them. The tests cover every gate rule and every forget path, plus the research edge cases from [S4](docs/reports/s4.md) to [S4d](docs/reports/s4d.md): planted memories, deletion confirmations, late extraction and cached data.
 
 ## Cost and latency (measured)
 
@@ -178,15 +178,20 @@ The dev-only `replay` cache keeps replies until its folder is deleted.
 
 - **A second model.** Gemma 4 returned HTTP 503, and Groq was deferred. The model choice is therefore by elimination, not comparison.
 - **Embeddings and semantic retrieval.** Local word matching meets the latency goal, and the misses it causes are listed above. An embedding model is the next step if those misses matter.
-- **An under-18 storage ban.** Deferred for a separate decision (S13). Ages are not inferred.
+- **An under-18 storage rule: a deferred policy decision.** Whether to store nothing for a user who says they are under 18 was deferred by Mayank on 9 Dec for a separate decision (S13). Until then, minors get the same rules as everyone else, and anything about children stays restricted. Ages are not inferred. `test_S13_user_under_18_stores_nothing` holds the behaviour if the ban is adopted, and is marked as an expected failure.
 - **A memory "why" or source link per row.** Quotes are checked and discarded, so no conversation text is kept.
 - **Undo for deletes, and memory history.** Both conflict with "gone everywhere".
 - **Cross-process delete notification.** An open chat sees deletes made in the same process only (X4). A real deployment needs a store event.
 - **Known limitations, measured but not fixed:**
   - Preference drift within a long chat (X14).
   - One-off language requests are sometimes stored as lasting.
-  - Self-corrections such as "Jaipur, sorry, Jodhpur" are sometimes missed (both are marked xfail in `tests/test_s4_trust.py`).
+  - Self-corrections such as "Jaipur, sorry, Jodhpur" are sometimes missed (both are marked as expected failures in `tests/test_s4_trust.py`; see below).
 - **Batch extraction.** It would halve the extraction cost, but it was not wired in.
+
+## Queued for the next iteration (approved by Mayank, 9 Dec)
+
+1. **Self-corrections.** For "I moved to Jaipur, sorry, Jodhpur", save only the corrected value (Jodhpur), and only if the fact qualifies for memory at all. A test must show that "from Jaipur, now living in Jodhpur" keeps both roles: the hometown and the current city.
+2. **One-off language requests.** "Write this card in Spanish" applies Spanish to that card only. A card-writing language preference is saved only when the user asks for it for future cards. Neither wording establishes proficiency in the language.
 
 ## Repo map
 
