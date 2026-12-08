@@ -836,3 +836,33 @@ def test_X6_reply_prompt_keeps_memories_out_of_text_for_someone_else():
     from harmony_memory.chat import REPLY_PROMPT
     assert "never includes their memories unless\n  their request mentions them" in REPLY_PROMPT
     assert "tell the user outside the draft" in REPLY_PROMPT
+
+
+def test_X17_memory_list_marks_what_is_new_or_updated_since_the_last_look(tmp_path, capsys):
+    from types import SimpleNamespace
+
+    from harmony_memory.__main__ import memories
+    db = str(tmp_path / "m.db")
+    store = Store(db)
+    old = store.add("u1", "Vegetarian", "fact", now="2026-12-01T10:00:00+00:00")
+    changed = store.add("u1", "Lives in Pune", "fact", now="2026-12-01T10:00:00+00:00")
+    store.mark_listed("u1", now="2026-12-02T10:00:00+00:00")
+    store.update("u1", changed, text="Lives in Mumbai", now="2026-12-03T10:00:00+00:00")
+    store.add("u1", "Prefers short answers", "preference", scope="all", now="2026-12-03T10:00:00+00:00")
+    store.db.close()
+    args = SimpleNamespace(db=db, user="u1", action="list")
+    memories(args)
+    first = capsys.readouterr().out.splitlines()
+    assert first[0].startswith(old) and first[1].startswith("updated ") and first[2].startswith("new ")
+    memories(args)                                      # looked again: nothing is new any more
+    assert not any(line.startswith(("new ", "updated ")) for line in capsys.readouterr().out.splitlines())
+
+
+def test_X17_the_first_look_marks_nothing(tmp_path, capsys):
+    from types import SimpleNamespace
+
+    from harmony_memory.__main__ import memories
+    db = str(tmp_path / "m.db")
+    Store(db).add("u1", "Vegetarian", "fact")
+    memories(SimpleNamespace(db=db, user="u1", action="list"))
+    assert not capsys.readouterr().out.startswith("new ")

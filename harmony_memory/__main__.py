@@ -71,10 +71,13 @@ def chat(args):
 def memories(args):
     store = Store(args.db)
     if args.action == "list":
-        rows = store.list(args.user)
+        rows, since = store.list(args.user), store.mark_listed(args.user)
         for m in rows:
             extra = "".join(f" {k}={m[k]}" for k in ("scope", "expires_at") if m[k])
-            print(f"{m['id']}  [{m['kind']}{extra}] {m['text']}")
+            # X17: what was saved or changed since the user last looked. >= so a same-second save is never missed.
+            mark = "" if since is None else "new " if m["created_at"] >= since else (
+                "updated " if m["updated_at"] >= since else "")
+            print(f"{mark}{m['id']}  [{m['kind']}{extra}] {m['text']}")
         print(f"({len(rows)} memories)")
     else:
         # Scoped to the user: an ID that belongs to someone else is "not found" (A5).

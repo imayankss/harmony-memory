@@ -23,6 +23,10 @@ CREATE TABLE IF NOT EXISTS processed_conversations (
     processed_at TEXT NOT NULL,
     PRIMARY KEY (conversation_id, user_id)
 );
+CREATE TABLE IF NOT EXISTS list_views (
+    user_id TEXT PRIMARY KEY,
+    viewed_at TEXT NOT NULL
+);
 """
 
 FIELDS = ("text", "kind", "scope", "subject", "expires_at")
@@ -53,6 +57,13 @@ class Store:
 
     def unwatch_deletes(self, user_id, seen):
         self._watchers[user_id].remove(seen)
+
+    def mark_listed(self, user_id, now=None):
+        """X17: record that the user looked at their memory list; returns when they last looked (None if never)."""
+        row = self.db.execute("SELECT viewed_at FROM list_views WHERE user_id = ?", (user_id,)).fetchone()
+        with self.db:
+            self.db.execute("INSERT OR REPLACE INTO list_views VALUES (?, ?)", (user_id, now or _now()))
+        return row["viewed_at"] if row else None
 
     def list(self, user_id):
         rows = self.db.execute("SELECT * FROM memories WHERE user_id = ? ORDER BY created_at, rowid", (user_id,))
