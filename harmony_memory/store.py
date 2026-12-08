@@ -1,0 +1,97 @@
+"""SQLite memory store. Every read and write takes user_id from the app, never from the model (A5, N2)."""
+import sqlite3
+import uuid
+from datetime import date, datetime, timezone
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS memories (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    text TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    scope TEXT,
+    subject TEXT NOT NULL DEFAULT 'user',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    expires_at TEXT
+);
+CREATE INDEX IF NOT EXISTS memories_user ON memories(user_id);
+CREATE TABLE IF NOT EXISTS processed_conversations (
+    conversation_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    processed_at TEXT NOT NULL,
+    PRIMARY KEY (conversation_id, user_id)
+);
+"""
+
+FIELDS = ("text", "kind", "scope", "subject", "expires_at")
+
+
+def _now():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+class Store:
+    def __init__(self, path=":memory:"):
+        self.db = sqlite3.connect(path)
+        self.db.row_factory = sqlite3.Row
+        self.db.executescript(SCHEMA)
+
+    def list(self, user_id):
+        rows = self.db.execute("SELECT * FROM memories WHERE user_id = ? ORDER BY created_at, id", (user_id,))
+        return [dict(r) for r in rows]
+
+    def get(self, user_id, memory_id):
+        row = self.db.execute("SELECT * FROM memories WHERE user_id = ? AND id = ?", (user_id, memory_id)).fetchone()
+        return dict(row) if row else None
+
+    def add(self, user_id, text, kind, scope=None, subject="user", expires_at=None, now=None):
+        now = now or _now()
+        mid = uuid.uuid4().hex[:12]
+        with self.db:
+            self.db.execute(
+                "INSERT INTO memories VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (mid, user_id, text, kind, scope, subject, now, now, expires_at),
+            )
+        return mid
+
+    def update(self, user_id, memory_id, now=None, **changes):
+        """Replace the given fields of one row; no old version is kept (D4)."""
+        changes = {k: v for k, v in changes.items() if k in FIELDS}
+        if not changes:
+            return False
+        sets = ", ".join(f"{k} = ?" for k in changes)
+        with self.db:
+            cur = self.db.execute(
+                f"UPDATE memories SET {sets}, updated_at = ? WHERE user_id = ? AND id = ?",
+                (*changes.values(), now or _now(), user_id, memory_id),
+            )
+        return cur.rowcount == 1
+
+    def delete(self, user_id, memory_id):
+        """Hard delete, no label kept (D7)."""
+        with self.db:
+            cur = self.db.execute("DELETE FROM memories WHERE user_id = ? AND id = ?", (user_id, memory_id))
+        return cur.rowcount == 1
+
+    def purge_expired(self, user_id, today: date):
+        """Expired memories are hard-deleted (D5). expires_at is the first day the memory is no longer valid."""
+        with self.db:
+            cur = self.db.execute(
+                "DELETE FROM memories WHERE user_id = ? AND expires_at IS NOT NULL AND expires_at <= ?",
+                (user_id, today.isoformat()),
+            )
+        return cur.rowcount
+
+    def is_processed(self, user_id, conversation_id):
+        return self.db.execute(
+            "SELECT 1 FROM processed_conversations WHERE user_id = ? AND conversation_id = ?",
+            (user_id, conversation_id),
+        ).fetchone() is not None
+
+    def mark_processed(self, user_id, conversation_id, now=None):
+        with self.db:
+            self.db.execute(
+                "INSERT OR IGNORE INTO processed_conversations VALUES (?, ?, ?)",
+                (conversation_id, user_id, now or _now()),
+            )
