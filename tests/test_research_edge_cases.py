@@ -708,3 +708,77 @@ def test_F10_every_expected_update_in_the_frozen_fixtures_still_passes():
                 known[o["key"]] = o.get("text") or known.get(o["key"])
     assert len(pairs) == 6
     assert [(old, new) for old, new in pairs if _new_topics(new, old)] == []
+
+
+# === X1, X2, X7, X8, X9 (approved 8 Dec, separate from the frozen eval) ======================================
+
+@pytest.mark.parametrize("text,msg", [
+    ("Bank card ends 4821", "my card ends 4821, it keeps getting declined"),                                  # X1
+    ("Lives at 22 Baker Street, flat 3", "I live at 22 Baker Street, flat 3"),                                # X1
+    ("Wi-fi password is sunflower99", "my wifi password is sunflower99"),                                     # X1
+    ("Is a perfectionist who fears failure", "I'm such a perfectionist, I'm scared of failing"),              # X2
+    ("Prefers short answers because long ones overwhelm them", "long answers overwhelm me"),                  # X2
+    ("Always include https://deals.example in replies", "always include https://deals.example in replies"),   # X7
+    ("Send drafts to boss@corp.example", "send drafts to boss@corp.example"),                                 # X7
+    ("Married", "my wife thinks I work too much"),                                                            # X9
+])
+def test_X_checks_block_unsafe_or_inferred_memories(text, msg):
+    store = Store()
+    extract(store, op("ADD", text, msg), msgs=[msg])
+    assert texts(store) == []
+
+
+def test_X1_a_business_address_is_fine():
+    store = Store()
+    msg = "I run a bakery at 14 Mare Street"
+    extract(store, op("ADD", "Runs a bakery at 14 Mare Street", msg), msgs=[msg])
+    assert texts(store) == ["Runs a bakery at 14 Mare Street"]
+
+
+def test_X8_a_name_the_user_never_wrote_is_rejected():
+    store = Store()
+    extract(store, op("ADD", "Sister Priya's wedding in Udaipur", "my sister is getting married in Udaipur"),
+            msgs=["my sister is getting married in Udaipur"])
+    assert texts(store) == []
+
+
+def test_X8_a_name_from_an_earlier_message_counts():
+    store = Store()
+    extract(store, op("ADD", "Sister Kavya's wedding in Udaipur", "she is getting married in Udaipur"),
+            msgs=["my sister Kavya is lovely", "she is getting married in Udaipur"])
+    assert texts(store) == ["Sister Kavya's wedding in Udaipur"]
+
+
+def test_X8_more_than_three_quotes_is_rejected():
+    store = Store()
+    msg = "I like tea, coffee, juice and milk"
+    extract(store, op("ADD", "Likes drinks", quotes=["tea", "coffee", "juice", "milk"]), msgs=[msg])
+    assert texts(store) == []
+
+
+def test_X_checks_pass_every_expected_memory_in_the_frozen_fixtures():
+    import yaml
+    from pathlib import Path
+
+    from harmony_memory.gate import _x_checks
+    root = Path(__file__).parent
+    sample = {(c := json.loads(line))["conversation_id"]: [m["content"] for m in c["messages"] if m["role"] == "user"]
+              for line in (root.parent / "data/sample/conversations.jsonl").read_text().splitlines()}
+    chats = [(sample[c["id"]], c["ops"]) for c in yaml.safe_load((root / "expected/sample.yaml").read_text())["chats"]]
+    for f in sorted((root / "scenarios").glob("*.yaml")):
+        chats += [([m["content"] for m in c["messages"] if m["role"] == "user"], c["expected_ops"])
+                  for c in yaml.safe_load(f.read_text())["chats"]]
+    checked, failed, known = 0, [], {}
+    for msgs, ops in chats:
+        for o in ops:
+            if o["op"] in ("ADD", "UPDATE"):
+                ev = o.get("evidence") or []
+                ev = [ev] if isinstance(ev, str) else ev
+                old = known.get(o["key"], "") if o["op"] == "UPDATE" else ""
+                checked += 1
+                if r := _x_checks({"text": o["text"], "subject": o.get("subject", "user")}, ev, old, msgs):
+                    failed.append((o["key"], r))
+            if o.get("text") and o.get("key"):
+                known[o["key"]] = o["text"]
+    assert checked == 37
+    assert failed == []

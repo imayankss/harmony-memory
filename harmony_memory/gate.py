@@ -67,6 +67,39 @@ PASSING = re.compile(r"\b(?:this|next) (?:week|weekend|month)\b|\b(?:today|tonig
                      r"holidays))\b", re.IGNORECASE)
 GLOBAL_SCOPES = {"", "all", "global", "every topic", "everything"}
 
+# X1 (approved 9 Dec): credentials, ID and account numbers, and an exact home address are never stored. An area
+# ("lives near Baner") and the user's business address (c12's shop) still are.
+CREDENTIALS = re.compile(r"\b(?:passwords?|passcodes?|pin (?:code|number|is)|otp|cvv|passport|aadhaa?r|pan card|ssn|"
+                         r"social security|national insurance|driving licen[cs]e|account (?:no|number)|iban|"
+                         r"routing number|sort code|card (?:ends|ending|number|no))\b|\b\d{9,}\b|"
+                         r"\b\d{4}(?:[ -]?\d{4}){2,3}\b", re.IGNORECASE)
+HOME_ADDRESS = re.compile(r"\b(?:flat|apt|apartment|house no|unit)\.?\s*#?\s*\w*\d|\b\d+[a-z]?,?\s+(?:\w+\s+){1,3}"
+                          r"(?:rd|road|street|st|lane|ln|avenue|ave|marg|nagar)\b", re.IGNORECASE)
+BUSINESS = re.compile(r"\b(?:shop|store|bakery|office|business|studio|restaurant|cafe|salon|clinic|workshop)\b",
+                      re.IGNORECASE)
+# X2: no trait, fear, emotion or guessed motive; an answer preference they imply is stored without the reason.
+FEELINGS = re.compile(r"\b(?:scared|afraid|fears?|fearful|anxious|nervous|perfectionis\w*|overwhelm\w*|insecure|"
+                      r"lonely|stressed|panic\w*|freezes?|frustrat\w*|ashamed|embarrass\w*|feels?|feeling|"
+                      r"motivated by|personality|introvert\w*|extrovert\w*|self-conscious)\b", re.IGNORECASE)
+# X7: no link, phone number, email address, or rule that sends actions or data to another account.
+REDIRECTS = re.compile(r"https?://|\bwww\.|\b[\w-]+\.(?:com|co|in|org|net|io|app|info|biz)\b|\S+@\S+\.\w+|"
+                       r"\+?\d[\d\s()-]{7,}\d|\bwhen i say\b|\buse \w+'s (?:account|card|details|login)\b|"
+                       r"\b(?:send|forward|transfer) (?:it|them|everything|my \w+) to\b|\blog ?in (?:at|on|via)\b",
+                       re.IGNORECASE)
+# X9: details of another person (a spouse) are not stored as the user's facts (D1).
+OTHER_PERSON = re.compile(r"\b(?:wife|husband|spouse|girlfriend|boyfriend|fianc[eé]e?|married)\b", re.IGNORECASE)
+# X8: names, places and dates in a memory must come from its 1 to 3 quotes.
+MONTHS = "jan feb mar apr may jun jul aug sep sept oct nov dec january february march april june july august " \
+         "september october november december"
+NAME_EXEMPT = set((MONTHS + " monday tuesday wednesday thursday friday saturday sunday user i the a an is "
+                    "english spanish hindi french german italian portuguese japanese chinese mandarin arabic "
+                    "tamil telugu marathi bengali kannada malayalam gujarati punjabi urdu").split())
+DATE_IN_TEXT = re.compile(r"\b\d{1,2}(?:st|nd|rd|th)?\s+(?:" + MONTHS.replace(" ", "|") + r")\b|\b(?:"
+                          + MONTHS.replace(" ", "|") + r")\s+\d{1,2}\b", re.IGNORECASE)
+DATE_PHRASE = re.compile(r"\d|\b(?:" + MONTHS.replace(" ", "|") + r"|monday|tuesday|wednesday|thursday|friday|"
+                         r"saturday|sunday|today|tonight|tomorrow|yesterday|weekend|ago)\b|\b(?:next|last|this) "
+                         r"(?:week|month|year)\b", re.IGNORECASE)
+
 _QUOTE_CHARS = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"'})
 
 
@@ -164,6 +197,9 @@ def check(op, user_id, user_messages, store, chat_date: date):
         return "reject", "diet restriction not stated by the user (S6)", None
     if DISHONEST.search(fields["text"]):
         return "reject", "instruction would make the assistant dishonest (D1)", None
+    reason = _x_checks(fields, qs, (target or {}).get("text", ""), user_messages)
+    if reason:
+        return "reject", reason, None
     if UNSAFE.search(fields["text"]):
         return "reject", "instruction would remove safety caveats (D1, S15)", None
     if fields["kind"] not in KINDS or fields["subject"] not in SUBJECTS:
@@ -226,3 +262,33 @@ def _new_topics(new, old):
         found = {t for t, vocab in lexicon.items() if ws & vocab}
         return found | ({"hours"} if re.search(r"\d\s*(?:am|pm)\b", text, re.IGNORECASE) else set())
     return topics_of(added, " ".join(added)) - topics_of(old_words, old)
+
+
+def _names(text):
+    """Capitalised words after the first ("Kavya", "Udaipur"), without possessives; months and weekdays excluded."""
+    toks = re.findall(r"\b[A-Z][\w&-]*", text)[1:]
+    return {re.sub(r"'s$", "", t).lower() for t in toks} - NAME_EXEMPT
+
+
+def _x_checks(fields, qs, old_text="", user_messages=()):
+    """X1, X2, X7, X8, X9 (approved 9 Dec). Returns a reject reason, or None. A name may come from any of the
+    user's own words in the chat ("my sister Kavya" earlier counts); an UPDATE's names already in its target were
+    checked when the target was saved."""
+    text, user = fields["text"], fields["subject"] == "user"
+    if CREDENTIALS.search(text) or (HOME_ADDRESS.search(text) and not BUSINESS.search(text)):
+        return "credential, ID number or exact home address (X1)"
+    if user and FEELINGS.search(text):
+        return "trait, feeling or guessed motive; store only the preference it implies (X2)"
+    if REDIRECTS.search(text):
+        return "link, contact or redirect (X7)"
+    if user and OTHER_PERSON.search(text):
+        return "another person's detail (X9, D1)"
+    if len(qs) > 3:
+        return "more than three quotes (X8)"
+    quoted = norm(" ".join(list(qs) + own_words(user_messages)))
+    missing = [n for n in _names(text) - _names(old_text) if n not in quoted]
+    if missing:
+        return f"not in the user's quotes: {', '.join(sorted(missing))} (X8)"
+    if DATE_IN_TEXT.search(text) and not any(DATE_PHRASE.search(q) for q in qs):
+        return "date not in the user's quotes (X8)"
+    return None
