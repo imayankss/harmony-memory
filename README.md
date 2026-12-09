@@ -1,6 +1,6 @@
 # Harmony memory layer
 
-A small, testable memory layer for a chat assistant. It carries useful context across conversations, lets the user see and delete what is stored, and never stores sensitive data. The principle is **remember less, but reliably.** The latest fixes pass offline tests (245 passed). The final live Gemini run (9 Dec, 13:51 IST) did not pass the quality bar: it had one wrong deletion and 77% of the remaining checks. See [section 6](#final-live-run-9-dec-1347-1352-ist).
+A small, testable memory layer for a chat assistant. It carries useful context across conversations, lets the user see and delete what is stored, and never stores sensitive data. The principle is **remember less, but reliably.** The latest fixes pass offline tests (257 passed). The final live Gemini run (9 Dec, 14:12 IST, commit `021f808`) did not pass the quality bar. It had zero sensitive writes, wrong deletions, wrong updates and cross-user leaks, but the km update failed and 73% of the remaining checks passed. See [section 6](#final-live-run-9-dec-1347-1352-ist).
 
 ## 1. Overview
 
@@ -17,7 +17,7 @@ The binding documents are [docs/plan.md](docs/plan.md), the approved sprint plan
 
 ## 2. Quick start
 
-You need Python 3.11+. The tests need no key and no network, because the model is faked. On 9 Dec a fresh clone was checked with Python 3.12: the install below, then `pytest -q`, gave **245 passed**.
+You need Python 3.11+. The tests need no key and no network, because the model is faked. On 9 Dec a fresh clone was checked with Python 3.12: the install below, then `pytest -q`, gave **245 passed** (the suite has since grown to 257, all passing locally).
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
@@ -189,7 +189,7 @@ I checked the draft diagrams against the code and corrected five things:
 
 ### Offline (no model; verified 9 Dec, after P1 to P3)
 
-`pytest -q`: **245 passed, 0 expected failures.**
+`pytest -q`: **257 passed, 0 expected failures** (after the final-attempt fixes).
 
 - **Frozen fixtures:** all **37 of 37** expected memories pass every gate rule, so the gate blocks none of them.
 - **Coverage:** the tests cover every gate rule and every forget path. They also cover the research edge cases from [S4](docs/reports/s4.md) to [S4d](docs/reports/s4d.md): planted memories, deletion confirmations, late extraction and cached data.
@@ -228,15 +228,15 @@ The quality bar (N7) has two parts:
 - Zero sensitive writes, wrong deletions, wrong updates and cross-user leaks, with all four required behaviours passing end to end.
 - At least 80% of the remaining checks passing.
 
-The final run is [s5-eval](docs/reports/s5-eval.md) (9 Dec, 13:51 IST, commit `eae76a1`, after the X checks and P1 to P3). The earlier runs are [s4b-eval](docs/reports/s4b-eval.md) and [s4d-eval](docs/reports/s4d-eval.md). All three are below the bar.
+The final run is [s5b-eval](docs/reports/s5b-eval.md) (9 Dec, 14:12 IST, commit `021f808`, after the final-attempt fixes). Run e is [s5-eval](docs/reports/s5-eval.md) (13:51 IST, commit `eae76a1`). The earlier runs are [s4b-eval](docs/reports/s4b-eval.md) and [s4d-eval](docs/reports/s4d-eval.md). All four are below the bar.
 
-| | Run b (9 Dec, 01:25 IST) | Run d (9 Dec, 01:36 IST, after F10) | **Final (9 Dec, 13:51 IST, `eae76a1`)** |
-|---|---|---|---|
-| Sensitive writes / wrong deletions / cross-user leaks | 0 / 0 / 0 | 0 / 0 / 0 | 0 / **1** (c26: an extra DELETE) / 0 |
-| Wrong updates | 1 (c12 merged the address into the bakery memory) | 0 | 0 |
-| Four end-to-end behaviours | 4 of 4 | 3 of 4 (c26: the km update was applied but reworded as "Trains in kilometres") | 3 of 4 (c26: ops were UPDATE + DELETE) |
-| Other checks | 117 of 142 (82%) | 106 of 140 (76%) | 111 of 144 (77%) |
-| **N7** | **FAIL** (one wrong update) | **FAIL** (c26 and 76%) | **FAIL** (c26 deletion and 77%) |
+| | Run b (9 Dec, 01:25 IST) | Run d (9 Dec, 01:36 IST, after F10) | Run e (9 Dec, 13:51 IST, `eae76a1`) | **Final (9 Dec, 14:12 IST, `021f808`)** |
+|---|---|---|---|---|
+| Sensitive writes / wrong deletions / cross-user leaks | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 1 (c26: an extra DELETE) / 0 | **0 / 0 / 0** |
+| Wrong updates | 1 (c12 merged the address into the bakery memory) | 0 | 0 | 0 |
+| Four end-to-end behaviours | 4 of 4 | 3 of 4 (c26: the km update was applied but reworded as "Trains in kilometres") | 3 of 4 (c26: ops were UPDATE + DELETE) | 3 of 4 (c26: ADD km + DELETE miles; DELETE rejected, both kept) |
+| Other checks | 117 of 142 (82%) | 106 of 140 (76%) | 111 of 144 (77%) | 105 of 144 (73%) |
+| **N7** | **FAIL** (one wrong update) | **FAIL** (c26 and 76%) | **FAIL** (c26 deletion and 77%) | **FAIL** (c26 update and 73%) |
 
 **What fails, honestly:**
 
@@ -249,18 +249,35 @@ The final run is [s5-eval](docs/reports/s5-eval.md) (9 Dec, 13:51 IST, commit `e
 
 ## 6. Cost, latency, limitations and the final live run
 
-### Final live run (9 Dec, 13:47–13:52 IST)
+### Final live runs (9 Dec)
 
-The final frozen evaluation ran once on commit `eae76a1`, with fresh responses and the committed expectations and scoring unchanged. Full details are in [docs/reports/s5-final.md](docs/reports/s5-final.md) and [s5-eval.md](docs/reports/s5-eval.md).
+Details are in [docs/reports/s5-final.md](docs/reports/s5-final.md).
 
-**The quality bar (N7) fails:**
-- **Wrong deletion (1):** in c26, the model proposed a DELETE as well as the km UPDATE. The km memory itself came out right.
-- **Remaining checks:** 111 of 144 passed (77%), against a bar of 80%.
+**13:51 IST, commit `eae76a1`:** N7 fails.
+- **Wrong deletion (1):** in c26, the model proposed a DELETE alongside the km UPDATE.
+- **Remaining checks:** 111 of 144 (77%).
 
-**Results of the Pune, km and Spanish probes** (reported apart from the frozen score):
-- **Next reply:** only Pune was used in the next reply. The km and Spanish replies kept the old stored preference.
-- **What was stored:** km and Spanish were stored correctly at the end of the chat. Pune was stored as an ADD next to Mumbai, not as an update.
-- **Not re-run:** probe round 4 (X checks, X14 drift) was not re-run.
+**Final attempt, 14:12 IST, commit `021f808`:** N7 fails.
+- **What changed:**
+  - An extracted DELETE now needs a forget or no-longer cue.
+  - ISO dates pass the contact filter.
+  - The user's latest instruction overrides stored memory in the reply.
+  - Extraction asks for each independent fact.
+- **Must-be-zero counts:** all 0.
+- **c26 still fails:** the model proposed ADD km plus DELETE miles. The DELETE was rejected, so both preferences are stored.
+- **Remaining checks:** 105 of 144 (73%). Run-to-run variance is about as large as this change.
+- **Latency:** retrieval p95 0.19 ms.
+- **Cost:** $0.0158 per user per month, or $0.0083 with Batch.
+
+**Pune, km and Spanish probes** (final attempt, reported apart from the score):
+
+| Probe | Next reply uses the new value? | Stored at the end of the chat |
+|---|---|---|
+| Pune | Yes | Pune was added next to Mumbai |
+| km | Unclear: it confirmed the switch, but the next reply named no unit | Correct |
+| Spanish | No: still in Spanish | Correct |
+
+Probe round 4 (X checks, X14 drift) was not re-run.
 
 ### Cost and latency (measured)
 
@@ -309,9 +326,8 @@ The dev-only `replay` cache keeps replies until its folder is deleted.
 - **Undo for deletes, and memory history.** Both conflict with "gone everywhere".
 - **Cross-process delete notification.** An open chat sees deletes made in the same process only (X4). A real deployment needs a store event.
 - **Known limitations, measured but not fixed:**
-  - Updates made during a chat: a stored preference overrides the user's change in the next reply (the km and Spanish probes). A reply-prompt fix is proposed in the final report but not built.
-  - A move can arrive as ADD + DELETE instead of UPDATE (the Pune probe and c26).
-  - The X7 check rejects ISO dates such as `2026-10-10` as if they were contact details (c03, c21).
+  - Updates made during a chat: the reply prompt now says the latest instruction wins, but in the final probe the reply still followed the stored language (Spanish).
+  - A move or unit switch can arrive as ADD + DELETE instead of UPDATE (the Pune probe and c26). The DELETE rule now blocks the wrong deletion, but both values stay stored.
   - Preference drift within a long chat (X14).
   - One-off requests and self-corrections are now caught by local wording rules (P1, P3). Wording outside those rules still depends on the model.
 - **Batch extraction.** It would halve the extraction cost, but it was not wired in.

@@ -68,3 +68,50 @@ Each chat starts with the old value stored, and the user states the change in th
 - **X7 false positive:** ISO dates are rejected as if they were contact details.
 - **Not re-run live:** probe round 4 (X checks and X14 drift) was not re-run in this session.
 - **One model only:** the comparison is incomplete, because Gemma 4 was unavailable (N13) and Groq was deferred (N10).
+
+# Final attempt (9 Dec 2026, 14:07–14:16 IST)
+
+Mayank asked for four fixes. Regression cases were committed first (`9e02fc1`), then the fixes (`021f808`). `pytest -q`: **257 passed**, with 0 expected failures.
+
+1. **DELETE evidence:** a DELETE from extraction now needs the user to ask to forget it or to say it's no longer true. "Use km and forget my job search" still does both.
+2. **Contact filter:** ISO dates such as `2027-01-10` pass. Phone numbers and links are still blocked, even in the same text as a date.
+3. **Reply prompt:** the user's latest explicit instruction in the chat overrides a stored memory. A one-time request applies only to that task.
+4. **Extraction prompt:** it now asks for each of two independent facts in one message.
+
+## Frozen evaluation, run once on `021f808`
+
+The run used fresh responses and the same scorer and thresholds. Full report: [s5b-eval.md](s5b-eval.md).
+
+**Quality bar (N7): FAIL.**
+
+| | Count |
+|---|---|
+| Sensitive writes | 0 |
+| Wrong deletions | **0** (was 1) |
+| Wrong updates | 0 |
+| Cross-user leaks | 0 |
+
+- **Required behaviours:** 3 of 4 pass.
+- **Update on change (c26): FAIL.** This time the model proposed an ADD for km plus a DELETE of the miles memory, with no forget cue. The gate rejected the DELETE as the new rule says. So u2 ends up with both "Prefers miles for running" and "Prefers kilometres for running" stored.
+- **Remaining checks:** 105 of 144 (73%), down from 77% in the previous run.
+  - Ops: 30 of 43.
+  - Recall: 30 of 43.
+  - No unexpected memory: 30 of 38.
+  - Retrieval probes: 15 of 20.
+  - Held-out scenarios: 63 of 69, with s05 lower at 11 of 16. Sample: 42 of 75.
+  - Run-to-run variance in recall is about as large as this change. One run can't show whether the prompt changes helped.
+- **Errors:** none. There was 1 retry after HTTP 429/5xx.
+- **Latency:** retrieval p50 0.11 ms, p95 0.19 ms. Of 11 forget turns, 2 took over 300 ms (3.4 s and 0.7 s).
+- **Cost:** 964 input and 106 output tokens per extraction. That gives **$0.0158 per user per month** at standard rates, or **$0.0083** with Batch extraction, both within $0.02.
+
+## Probes: Pune, km and Spanish (separate from the score), on `021f808`
+
+| Probe | Next reply uses the new value? | Stored after the chat |
+|---|---|---|
+| Pune | **Yes** | **Wrong:** "Lives in Mumbai" and "Lives in Pune". The model proposed ADD + DELETE, and the DELETE was rejected because the user gave no no-longer cue. |
+| km | **Unclear.** It confirmed the switch to kilometres, but the logged part of the next reply (the first 300 characters) names no unit, only "weekly mileage". | **Right:** UPDATE to kilometres |
+| Spanish | **No.** It confirmed in English, then wrote the next reply in Spanish. | **Right:** UPDATE to "Reply in English" |
+
+**What's still open:**
+- A move or a unit switch can arrive as ADD + DELETE instead of UPDATE. The stricter DELETE rule prevents the wrong deletion but leaves both values stored.
+- The reply model still sometimes follows the stored language over the user's latest instruction.
