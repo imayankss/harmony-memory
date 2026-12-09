@@ -1,6 +1,6 @@
 # Harmony memory layer
 
-A small, testable memory layer for a chat assistant. It carries useful context across conversations, lets the user see and delete what is stored, and never stores sensitive data. The principle is **remember less, but reliably. The latest fixes pass offline tests. Live Gemini verification is pending until the API quota resets at approximately **1:30 PM IST on 9 December**.**
+A small, testable memory layer for a chat assistant. It carries useful context across conversations, lets the user see and delete what is stored, and never stores sensitive data. The principle is **remember less, but reliably.** The latest fixes pass offline tests (245 passed). The final live Gemini run (9 Dec, 13:51 IST) did not pass the quality bar: it had one wrong deletion and 77% of the remaining checks. See [section 6](#final-live-run-9-dec-1347-1352-ist).
 
 ## 1. Overview
 
