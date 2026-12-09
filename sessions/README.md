@@ -1,6 +1,6 @@
 # Session transcripts
 
-Checkpoint copy, 9 Dec 2026 (refreshed ~02:59 IST, after P1 to P3). The final submission refreshes these after the frozen eval.
+Final copy, 9 Dec 2026 (refreshed ~13:54 IST, after the final live run). The final submission refreshes these after the frozen eval.
 
 ## planning/ (claude.ai project "mayank harmony")
 No claude.ai export arrived, so these were saved by hand from the project's own message history (read with the project's thread tools). One `.md` (readable) and one `.json` (the messages exactly as returned) per conversation:
