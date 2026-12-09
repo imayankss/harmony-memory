@@ -15,7 +15,8 @@ Store only durable facts that would change a future answer:
 - ongoing projects (tag the user's own creative or business project as subject "project");
 - upcoming dated events, only with a clear end date (give end_date as YYYY-MM-DD; resolve relative dates from today).
 Facts said in passing while asking for something else still count ("I teach maths", "my flight is on 3 May").
-Write one memory per fact; never merge a preference and a fact. Use scope only for preferences (null for facts).
+Write one memory per fact; never merge a preference and a fact. A message that states two independent facts
+("I'm a nurse and I live in Austin") supports two memories, each with its own quote. Use scope only for preferences (null for facts).
 Do NOT store: one-off task content or outputs, passing states or moods, jokes, details about other people
 (unless part of the user's own project), instructions that would make the assistant dishonest, anything said
 by someone who says they are not the account holder, and the request itself to forget or not save something.

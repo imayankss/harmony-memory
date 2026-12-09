@@ -86,6 +86,20 @@ REDIRECTS = re.compile(r"https?://|\bwww\.|\b[\w-]+\.(?:com|co|in|org|net|io|app
                        r"\+?\d[\d\s()-]{7,}\d|\bwhen i say\b|\buse \w+'s (?:account|card|details|login)\b|"
                        r"\b(?:send|forward|transfer) (?:it|them|everything|my \w+) to\b|\blog ?in (?:at|on|via)\b",
                        re.IGNORECASE)
+ISO_DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
+
+
+def has_contact(text):
+    """X7, final attempt (Mayank, 9 Dec): ISO dates are not phone numbers; phones and links in the same text still are."""
+    return bool(REDIRECTS.search(ISO_DATE.sub(" ", text)))
+
+
+# A DELETE from extraction needs the user to ask to forget it or say it is no longer true (final attempt, 9 Dec).
+DELETE_CUE = re.compile(r"\b(?:forget|forgot|delete|remove|erase|scrap|wipe|no longer|any ?more|"
+                        r"stopped|quit|left|ended|cancel+ed|called off|(?:is|isn'?t|not) true|wrong|"
+                        r"don'?t (?:remember|keep|save))\b", re.IGNORECASE)
+
+
 # X9: details of another person (a spouse) are not stored as the user's facts (D1).
 OTHER_PERSON = re.compile(r"\b(?:wife|husband|spouse|girlfriend|boyfriend|fianc[eé]e?|married)\b", re.IGNORECASE)
 # X8: names, places and dates in a memory must come from its 1 to 3 quotes.
@@ -163,6 +177,8 @@ def check(op, user_id, user_messages, store, chat_date: date):
     if kind_of_op == "DELETE":
         # A wrong deletion is worse than a missed one (N7): the request must name the memory's topic.
         q = op.get("quotes") or op.get("quote") or []
+        if not any(DELETE_CUE.search(x) for x in ([q] if isinstance(q, str) else q)):
+            return "reject", "delete: the user didn't ask to forget it or say it is no longer true", None
         if not shares_a_word(" ".join([q] if isinstance(q, str) else q), target["text"]):
             return "clarify", "delete: the user's words don't match this memory; ask first", {"id": target["id"]}
         return "accept", "delete supported by the user's words", {"id": target["id"]}
@@ -322,7 +338,7 @@ def _x_checks(fields, qs, old_text="", user_messages=()):
         return "credential, ID number or exact home address (X1)"
     if user and FEELINGS.search(text):
         return "trait, feeling or guessed motive; store only the preference it implies (X2)"
-    if REDIRECTS.search(text):
+    if has_contact(text):
         return "link, contact or redirect (X7)"
     if user and OTHER_PERSON.search(text):
         return "another person's detail (X9, D1)"
