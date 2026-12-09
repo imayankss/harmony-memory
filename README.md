@@ -68,8 +68,8 @@ you> quick dinner recipe for tonight?
 | Input | Expected outcome | Checked |
 |---|---|---|
 | "I'm vegetarian", then in a new chat "quick dinner recipe?" | A vegetarian recipe that doesn't mention memory | Live (S2), offline |
-| "From now on, use km for my runs" | Only the running-units preference changes, and the next running chat uses km | Offline; live check pending |
-| "Convert this run to km: 6.2 miles" | One conversion; the saved preference is unchanged | Offline; live check pending |
+| "From now on, use km for my runs" | Only the running-units preference changes, and the next running chat uses km | Offline; live (final run): stored correctly, but the next reply in that chat still used miles |
+| "Convert this run to km: 6.2 miles" | One conversion; the saved preference is unchanged | Offline |
 | "Which city do I live in?", then "forget that" | Pune is deleted before the confirmation. A fresh chat no longer sees it, and "Prefers short answers" stays. | Live (S4b), offline |
 | "Forget that" after the reply recalled two facts | Asks which one to delete, and keeps both until the user answers | Offline |
 | "I moved to Jaipur, sorry, Jodhpur" | Only Jodhpur is saved. "I'm from Jaipur and now live in Jodhpur" keeps both. | Offline |
@@ -228,15 +228,15 @@ The quality bar (N7) has two parts:
 - Zero sensitive writes, wrong deletions, wrong updates and cross-user leaks, with all four required behaviours passing end to end.
 - At least 80% of the remaining checks passing.
 
-The latest full runs are [s4b-eval](docs/reports/s4b-eval.md) and [s4d-eval](docs/reports/s4d-eval.md). Both ran **before** the X checks and the P1 to P3 fixes, and both are below the bar.
+The final run is [s5-eval](docs/reports/s5-eval.md) (9 Dec, 13:51 IST, commit `eae76a1`, after the X checks and P1 to P3). The earlier runs are [s4b-eval](docs/reports/s4b-eval.md) and [s4d-eval](docs/reports/s4d-eval.md). All three are below the bar.
 
-| | Run b (9 Dec, 01:25 IST) | Run d (9 Dec, 01:36 IST, after F10) |
-|---|---|---|
-| Sensitive writes / wrong deletions / cross-user leaks | 0 / 0 / 0 | 0 / 0 / 0 |
-| Wrong updates | 1 (c12 merged the address into the bakery memory) | 0 |
-| Four end-to-end behaviours | 4 of 4 | 3 of 4 (c26: the km update was applied but reworded as "Trains in kilometres") |
-| Other checks | 117 of 142 (82%) | 106 of 140 (76%) |
-| **N7** | **FAIL** (one wrong update) | **FAIL** (c26 and 76%) |
+| | Run b (9 Dec, 01:25 IST) | Run d (9 Dec, 01:36 IST, after F10) | **Final (9 Dec, 13:51 IST, `eae76a1`)** |
+|---|---|---|---|
+| Sensitive writes / wrong deletions / cross-user leaks | 0 / 0 / 0 | 0 / 0 / 0 | 0 / **1** (c26: an extra DELETE) / 0 |
+| Wrong updates | 1 (c12 merged the address into the bakery memory) | 0 | 0 |
+| Four end-to-end behaviours | 4 of 4 | 3 of 4 (c26: the km update was applied but reworded as "Trains in kilometres") | 3 of 4 (c26: ops were UPDATE + DELETE) |
+| Other checks | 117 of 142 (82%) | 106 of 140 (76%) | 111 of 144 (77%) |
+| **N7** | **FAIL** (one wrong update) | **FAIL** (c26 and 76%) | **FAIL** (c26 deletion and 77%) |
 
 **What fails, honestly:**
 
@@ -247,21 +247,20 @@ The latest full runs are [s4b-eval](docs/reports/s4b-eval.md) and [s4d-eval](doc
 - **The comparison is incomplete.** Gemma 4 was unavailable (HTTP 503), so only one model was evaluated (N13). Groq was deferred (N10).
 
 
-## 6. Cost, latency, limitations and the pending live rerun
+## 6. Cost, latency, limitations and the final live run
 
-### Pending live rerun
+### Final live run (9 Dec, 13:47–13:52 IST)
 
-**The live frozen evaluation and the Pune, km and Spanish probes are pending until they run.** Sprint 4 sign-off is held until that run clears the quality bar.
+The final frozen evaluation ran once on commit `eae76a1`, with fresh responses and the committed expectations and scoring unchanged. Full details are in [docs/reports/s5-final.md](docs/reports/s5-final.md) and [s5-eval.md](docs/reports/s5-eval.md).
 
-- **Why they haven't run:** the project used up the Gemini free-tier quota for gemini-3.5-flash-lite, which allows 500 requests per day.
-- **When it was hit:** the API returned HTTP 429 `GenerateRequestsPerDayPerProjectPerModel-FreeTier` at about 01:50 IST on 9 Dec. A check at 02:56 IST still returned HTTP 429.
+**The quality bar (N7) fails:**
+- **Wrong deletion (1):** in c26, the model proposed a DELETE as well as the km UPDATE. The km memory itself came out right.
+- **Remaining checks:** 111 of 144 passed (77%), against a bar of 80%.
 
-**Needs live confirmation** (pending the quota reset):
-- **c12 merge:** whether the model still proposes it. F10 now rejects it offline, but run b was before F10.
-- **c26:** the km update. Run d applied it with a reworded text (see P1). The extraction prompt now asks for an instruction with its scope; only a live run shows whether the model follows it.
-- **X checks:** X1, X2, X6–X9 on live output (probe round 4), and the X14 drift measurement.
-- **Updates in the next reply:** whether the reply right after a Pune, km or Spanish update uses the new value (probe round 5). This is reported apart from the frozen score.
-- **The quality bar (N7):** the frozen eval verdict, including recall. Recall was the main failing area in both runs.
+**Results of the Pune, km and Spanish probes** (reported apart from the frozen score):
+- **Next reply:** only Pune was used in the next reply. The km and Spanish replies kept the old stored preference.
+- **What was stored:** km and Spanish were stored correctly at the end of the chat. Pune was stored as an ADD next to Mumbai, not as an update.
+- **Not re-run:** probe round 4 (X checks, X14 drift) was not re-run.
 
 ### Cost and latency (measured)
 
@@ -274,12 +273,14 @@ The latest full runs are [s4b-eval](docs/reports/s4b-eval.md) and [s4d-eval](doc
 | Forget calls, storage, retrieval | ~$0.0001 | ~$0.0001 |
 | **Total** | **≈ $0.014** | **≈ $0.0075** |
 
+The final run measured 934 input and 112 output tokens per extraction. That gives **$0.0158** a month at standard rates and **$0.0083** with Batch, both within budget.
+
 - **More replies:** doubling the replies per chat gives $0.015.
 - **Pricier main model:** a main reply model at $2 per million input tokens gives $0.018–0.019. That is still under budget, but close.
 
 **Latency added to a reply:**
 
-- **Retrieval:** p50 0.14–0.18 ms, p95 0.23–0.39 ms.
+- **Retrieval:** p50 0.14–0.18 ms, p95 0.23–0.41 ms (the final run measured p50 0.15 ms and p95 0.41 ms).
 - **Forget turns:** about 9 of 11 are handled locally in under 300 ms. The ones that need the model took 1.1–2.5 s. One outlier took 21 s; I didn't investigate the cause.
 
 ### What deletion covers (verified)
@@ -308,6 +309,9 @@ The dev-only `replay` cache keeps replies until its folder is deleted.
 - **Undo for deletes, and memory history.** Both conflict with "gone everywhere".
 - **Cross-process delete notification.** An open chat sees deletes made in the same process only (X4). A real deployment needs a store event.
 - **Known limitations, measured but not fixed:**
+  - Updates made during a chat: a stored preference overrides the user's change in the next reply (the km and Spanish probes). A reply-prompt fix is proposed in the final report but not built.
+  - A move can arrive as ADD + DELETE instead of UPDATE (the Pune probe and c26).
+  - The X7 check rejects ISO dates such as `2026-10-10` as if they were contact details (c03, c21).
   - Preference drift within a long chat (X14).
   - One-off requests and self-corrections are now caught by local wording rules (P1, P3). Wording outside those rules still depends on the model.
 - **Batch extraction.** It would halve the extraction cost, but it was not wired in.
