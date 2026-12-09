@@ -1057,3 +1057,77 @@ def test_P3_no_frozen_expected_memory_uses_a_self_corrected_word():
         texts_ += [o["text"] for c in s["chats"] for o in c["expected_ops"] if o.get("text")]
     gone = set().union(*(superseded_words(m) for m in msgs))
     assert [t for t in texts_ if any(w in t.lower().split() for w in gone)] == []
+
+
+# --- Final attempt (Mayank, 9 Dec 14:07 IST). Committed before the fixes. --------------------------------------
+# Final eval: c26 proposed UPDATE + an extra DELETE; the Pune probe proposed ADD + DELETE "Lives in Mumbai";
+# X7 rejected ISO exam dates (c03, c21) as phone numbers; km and Spanish replies kept the stored preference.
+
+def test_FA1_switching_to_km_is_one_update_and_no_delete():
+    store, miles = _units_store()
+    pace = store.add("u1", "Tracks running pace in minutes per mile", "fact")
+    msg = "I've decided to switch to kilometres for running"
+    extract(store, op("UPDATE", "Use kilometres for running distances", msg, id=miles, kind="preference", scope="running"),
+            op("DELETE", None, msg, id=pace), msgs=[msg])   # the DELETE shares "running" but nothing asks to forget
+    assert texts(store) == ["Use kilometres for running distances", "Prefers short answers", "Lives in Pune, near Baner",
+                            "Tracks running pace in minutes per mile"]
+
+
+def test_FA1_a_move_does_not_delete_the_old_city_without_a_forget_or_no_longer_cue():
+    store = Store()
+    mumbai = store.add("u1", "Lives in Mumbai", "fact")
+    extract(store, op("DELETE", None, "I moved out of Mumbai to Pune last week", id=mumbai),
+            msgs=["I moved out of Mumbai to Pune last week."])
+    assert texts(store) == ["Lives in Mumbai"]
+
+
+def test_FA1_use_km_and_forget_my_job_search_allows_both():
+    store, miles = _units_store()
+    job = store.add("u1", "Looking for a new job", "fact")
+    msg = "Use km for my runs from now on, and forget my job search"
+    extract(store, op("UPDATE", "Use kilometres for running distances", "Use km for my runs from now on", id=miles,
+                      kind="preference", scope="running"),
+            op("DELETE", None, "forget my job search", id=job), msgs=[msg])
+    assert "Looking for a new job" not in texts(store)
+    assert "Use kilometres for running distances" in texts(store)
+
+
+@pytest.mark.parametrize("text, blocked", [
+    ("DBMS mid-sem exam on 2027-01-10", False),
+    ("Exams from 2027-01-10 to 2027-01-20", False),
+    ("Exam on 2027-01-10; call +91 98765 43210", True),
+    ("Exam on 2027-01-10, details at https://uni.example.edu", True),
+    ("Call me on 98765 43210", True),
+])
+def test_FA2_iso_dates_pass_the_contact_filter_but_phones_and_links_do_not(text, blocked):
+    from harmony_memory.gate import has_contact
+    assert has_contact(text) is blocked
+
+
+def test_FA2_an_exam_with_an_iso_date_is_stored():
+    store = Store()
+    extract(store, op("ADD", "DBMS mid-sem exam on 2027-01-10", "my DBMS mid-sem exam is on 2027-01-10", kind="event",
+                      end_date="2027-01-10"), msgs=["my DBMS mid-sem exam is on 2027-01-10, any tips?"])
+    assert texts(store) == ["DBMS mid-sem exam on 2027-01-10"]
+
+
+def test_FA3_reply_prompt_puts_the_latest_instruction_over_stored_memory():
+    from harmony_memory.chat import REPLY_PROMPT
+    p = REPLY_PROMPT.lower()
+    assert "latest" in p and "overrides" in p and "only to that task" in p
+
+
+def test_FA3_the_reply_after_a_switch_sees_both_the_switch_and_the_old_memory():
+    # The model gets the user's switch in the chat history next to the stored value, so the prompt rule can apply.
+    store = Store()
+    store.add("u1", "Use miles for running distances", "preference", scope="running")
+    p = FakeProvider("Sure, kilometres from now on.", "About 16 km.")
+    s = ChatSession(store, p, "u1", started_at=NOW)
+    s.turn("Switch my running distances to kilometres from now on.", now=NOW)
+    s.turn("How long should my Sunday long run be?", now=NOW)
+    assert "kilometres from now on" in p.prompts[1] and "Use miles" in p.prompts[1]
+
+
+def test_FA4_extraction_prompt_asks_for_each_independent_fact():
+    from harmony_memory.extract import PROMPT
+    assert "two independent facts" in PROMPT
